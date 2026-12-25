@@ -16,6 +16,16 @@ operational details.
 - Workers authenticate to gRPC with `authorization: Bearer <SPINDLE_WORKER_TOKEN>`; the server compares
   SHA-256 hashes in constant time.
 
+## TLS and mTLS verification
+
+`TestWorkerStackTLS` runs the real WorkerControl gRPC server, scheduler loops and worker runtime with
+generated CA, server and client certificates in two modes: server certificate only (the worker trusts
+the CA) and mutual TLS (the server additionally requires a client certificate signed by the CA). It
+also checks that a plaintext client cannot register against the TLS server and that a TLS client with
+no client certificate cannot register against the mTLS server. The certificates are test-only files in
+a temporary directory; the shipped Kubernetes/Helm manifests still need real secrets and were not
+deployed.
+
 ## Hardening checklist
 
 - Run with `SPINDLE_ENV=production` so dev secrets are rejected and TLS/secure cookies are mandatory.

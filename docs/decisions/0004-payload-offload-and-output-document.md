@@ -1,8 +1,8 @@
 # ADR 0004: Payload offload and the workflow output document
 
 ## Status
-Accepted. Filesystem round trip verified by integration tests; S3 adapter compiled but unverified
-against a live S3/MinIO endpoint.
+Accepted. Filesystem round trip verified by integration tests. The S3 adapter is verified against an
+in-process S3-compatible HTTP stub (unit test) but has not been run against a live S3/MinIO endpoint.
 
 ## Decision
 - Payloads larger than `SPINDLE_PAYLOAD_THRESHOLD_BYTES` (default 64 KiB) are stored as objects outside

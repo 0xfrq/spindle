@@ -1,12 +1,13 @@
 # Implementation status
 
 This file records what is implemented and how it was verified, and what is not verified or not
-implemented. It reflects the state of the repository at the time of the initial commit. Nothing in the
+implemented. It reflects the state of the repository at the time of the latest commit. Nothing in the
 "not verified" or "not implemented" sections should be read as working.
 
 Legend: **VERIFIED** = exercised by committed tests or recorded real-process runs in this environment;
-**UNVERIFIED** = code or manifests exist and compile, but were not exercised against real
-infrastructure; **NOT IMPLEMENTED** = absent or deliberately deferred.
+**VERIFIED (stub only)** = exercised against an in-process S3-compatible HTTP test double, not against
+a live S3/MinIO service; **UNVERIFIED** = code or manifests exist and compile, but were not exercised
+against real infrastructure; **NOT IMPLEMENTED** = absent or deliberately deferred.
 
 ## Verified locally
 
@@ -21,13 +22,15 @@ infrastructure; **NOT IMPLEMENTED** = absent or deliberately deferred.
 | Cooperative cancellation with grace period, force cancel, cancelling leaked tasks | VERIFIED | `TestCancelGraceAndFinalization`, `TestWorkerStackCooperativeCancel`, API cancel test, real-binary CLI cancel |
 | Retry-run reset preserving completed tasks | VERIFIED | `TestRetryRunResetsFailedTasks`, API retry-run test |
 | Organization concurrency limit | VERIFIED | `TestConcurrencyLimitPreventsOverclaim` |
-| Workflow concurrency limit (`concurrency.max_running`) | VERIFIED | Same engine claim path; covered indirectly by engine tests (no dedicated test name) |
+| Workflow concurrency limit (`concurrency.max_running`) | VERIFIED | `TestWorkflowConcurrencyLimitPreventsOverclaim`: two runs of one workflow are limited to one in-flight task; the second claim is rejected with `workflow_concurrency_limit` and succeeds after the first task completes |
 | Cron schedules: create/list/get/patch/delete, firing and advancing atomically, missed slots skipped | VERIFIED | `TestScheduleFiresAndAdvances`, API schedule CRUD test, real-binary CLI schedule lifecycle |
 | Transactional outbox and JetStream publisher, worker dispatch subjects | VERIFIED | Engine tests drain outbox manually; worker stack tests and real-binary run exercise the scheduler publisher end to end |
 | Worker runtime: registration, durable consumer, accept fencing, bounded concurrency, heartbeat renewal, progress, log capture, retry of result submission, drain/deregister | VERIFIED | `tests/integration/stack_test.go`, `api_test.go`, real-binary run |
 | WorkerControl gRPC service, token auth interceptors, metrics interceptors | VERIFIED | Worker stack tests use the real gRPC server, bearer token metadata and interceptors over TCP |
+| WorkerControl transport security: one-way TLS and mutual TLS | VERIFIED | `TestWorkerStackTLS` runs the real gRPC server, scheduler loops and worker runtime over TLS with a generated CA, server certificate and client certificate; a plaintext client is rejected by the TLS server and a TLS client without a client certificate is rejected by the mTLS server. `internal/platform/security/tls_test.go` covers TLS configuration validation |
 | Handler SDK (`pkg/sdk`) and demo handlers (`core.echo`, `core.delay`, `core.fail`, `core.flaky`, `core.side_effect`, `payment.validate`, `inventory.reserve`, `invoice.generate`, `notification.send`) | VERIFIED | Worker stack tests, examples test, real-binary run |
 | Object storage offload and retrieval (filesystem backend) | VERIFIED | `TestObjectStorageOffloadRoundTrip`, E2E object threshold path in tests |
+| S3 storage adapter (AWS SDK v2) against an in-process S3-compatible HTTP stub | VERIFIED (stub only) | `internal/platform/storage/s3_test.go`: path-style PUT/GET/DELETE, SigV4 `Authorization` header carrying the static access key, content type and `sha256` metadata forwarded, checksum mismatch detected, missing object maps to `ErrNotFound`, invalid keys rejected before any request, factory wiring |
 | Identity: Argon2id password hashing, HS256 access tokens, rotating refresh tokens, reuse detection, logout, organizations, switch-org | VERIFIED | Unit tests (`internal/platform/security`), `TestAPIAuthRBACAndRefreshReuse`, `TestAPICookieCSRFFlow` |
 | HTTP API endpoints (auth, workflows, versions, runs, events, logs, SSE, workers, schedules, overview, metrics overview, audit logs, health, readiness, metrics) | VERIFIED | `tests/integration/api_test.go`, browser click-through against the live API |
 | RBAC (viewer/developer/admin/owner), tenant isolation (404 cross-org) | VERIFIED | API tests |
@@ -49,8 +52,7 @@ infrastructure; **NOT IMPLEMENTED** = absent or deliberately deferred.
 | Docker images (`deployments/docker/Dockerfile.backend`, `Dockerfile.console`) and Compose stack (`deployments/compose/docker-compose.yml`) | UNVERIFIED | Docker was not installed. The Dockerfiles assume `golang:1.27-alpine` matching `go.mod`; the MinIO healthcheck assumes `curl` exists in the MinIO image. Build and run once on a Docker host |
 | Kubernetes manifests (`deployments/kubernetes/*.yaml`) | UNVERIFIED | No cluster, `kubectl` or schema validator was available. Secret placeholders must be replaced; TLS and data services must exist |
 | Helm chart (`deployments/helm/spindle/`) | UNVERIFIED | `helm` was not installed; templates were not rendered or linted |
-| S3 / MinIO object storage backend (`internal/platform/storage/s3.go`) | UNVERIFIED | Compiles against AWS SDK v2 and is wired through configuration; no live S3-compatible endpoint was exercised. Tests use the filesystem store |
-| TLS / mTLS for gRPC worker connections | UNVERIFIED end to end | TLS config helpers exist; all tests and local runs used `SPINDLE_GRPC_INSECURE=true`. A real certificate handshake between API and worker was not tested |
+| S3 / MinIO object storage against a live endpoint (Compose MinIO, AWS S3) | UNVERIFIED | The adapter passes its in-process stub tests, but no live S3-compatible server was available (Docker/MinIO absent). Run the Compose stack or point `SPINDLE_S3_ENDPOINT` at a real bucket before relying on it |
 | `go test -race` | UNVERIFIED locally | Local gcc (`cc1.exe`) cannot compile 64-bit code, so the race runtime cannot be built on this machine. CI (`.github/workflows/ci.yml`) runs `go test -race` on Linux; it has not been executed on GitHub from here |
 | GitHub Actions workflow, Makefile targets | UNVERIFIED | Authored; not executed in this environment (Make targets were run as equivalent commands) |
 | Redis metadata cache for workflow versions | UNVERIFIED | Falls back to PostgreSQL on miss; cache invalidation on version changes is implemented but not specifically asserted |
@@ -90,9 +92,14 @@ unavailable; local gcc unable to build 64-bit code.
 - `gofmt -w cmd internal pkg tests migrations` then `gofmt -l ...` prints nothing.
 - `go vet ./...` and `go build ./...` exit 0.
 - `go test -count=1 ./...` exits 0:
-  - `internal/config`, `internal/platform/security`, `internal/retries`, `internal/workflows`: ok
-  - `tests/integration`: ok (97.5s in the final run) with 22 tests: 13 engine, 4 worker stack, 4 API,
-    1 examples.
+  - `internal/config`, `internal/platform/security`, `internal/platform/storage`, `internal/retries`,
+    `internal/workflows`: ok
+  - `tests/integration`: ok (79.3s in the final run) with 24 tests: 14 engine, 5 worker stack, 4 API,
+    1 examples. The worker-stack count includes `TestWorkerStackTLS` (subtests `server_tls` and
+    `mutual_tls`); the engine count includes `TestWorkflowConcurrencyLimitPreventsOverclaim`.
+  - New since the initial commit: `internal/platform/storage/s3_test.go` (S3 adapter against an
+    in-process S3-compatible HTTP stub), `internal/platform/security/tls_test.go` (TLS config
+    validation) and `tests/integration/tls_test.go` (real worker stack over TLS and mTLS).
 - `cd console && npm run build` exits 0 (strict TypeScript check via `console/tsconfigs/app.json` and
   `node.json`, Vite 6.4.6 production build; the only warning is a chunk over 500 kB).
 - Real-binary end-to-end (gitignored `.tools/e2e.ps1`): built all four binaries, created a fresh

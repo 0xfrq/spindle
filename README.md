@@ -33,15 +33,18 @@ The execution engine, worker stack, API, CLI and console are implemented and wer
 against real PostgreSQL, NATS JetStream and Redis. Full details and the list of unverified items live in
 [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md). In short:
 
-- Verified locally: 22 integration tests (DAG execution through real workers, retries, timeouts, lease
-  expiry recovery, fail-fast, cancellation, workflow deadlines, concurrency limits, schedules, retry-run,
-  object offload, auth/RBAC/CSRF/idempotency/rate limiting, SSE) plus unit tests. A real-binary
-  end-to-end run (API + scheduler + worker + CLI) passed, including killing a worker mid-task and
-  observing lease recovery, and the console was clicked through in headless Chrome.
+- Verified locally: 24 integration tests (DAG execution through real workers, retries, timeouts, lease
+  expiry recovery, fail-fast, cancellation, workflow deadlines, organization and workflow concurrency
+  limits, schedules, retry-run, object offload, auth/RBAC/CSRF/idempotency/rate limiting, SSE, and the
+  worker stack over TLS and mutual TLS with generated certificates) plus unit tests, including the S3
+  storage adapter against an in-process S3-compatible HTTP stub. A real-binary end-to-end run (API +
+  scheduler + worker + CLI) passed, including killing a worker mid-task and observing lease recovery,
+  and the console was clicked through in headless Chrome.
 - Authored but **not verified** in this environment: Docker images and Compose stack (Docker was not
-  installed), Kubernetes manifests and Helm chart (no cluster), S3/MinIO storage round trip (only the
-  filesystem store is exercised by tests), TLS/mTLS worker connections (tests use plaintext gRPC), and
-  `go test -race` locally (the local C toolchain cannot build the race runtime; CI runs it on Linux).
+  installed), Kubernetes manifests and Helm chart (no cluster), S3/MinIO storage against a live endpoint
+  (the adapter is tested only against an in-process stub; the filesystem store is exercised end to end),
+  and `go test -race` locally (the local C toolchain cannot build the race runtime; CI runs it on
+  Linux).
 - Spindle provides **at-least-once** task execution with idempotency keys and lease fencing. It does not
   promise exactly-once external side effects; handlers must use `TaskContext.IdempotencyKey`.
 
@@ -253,9 +256,10 @@ make test-race          # requires a working C toolchain for the race runtime
 Integration tests read `SPINDLE_TEST_DATABASE_URL`, `SPINDLE_TEST_NATS_URL` and
 `SPINDLE_TEST_REDIS_URL`, create an isolated database and NATS prefix per test and clean up afterwards.
 The suite covers: the engine state machine, fail-fast, lease expiry, deadlines, cancellation, workflow
-timeouts, concurrency limits, schedules, retry-run, object offload, real worker execution over gRPC and
-JetStream, auth/RBAC/refresh reuse, cookie CSRF, SSE, idempotency, rate limiting and fail-open behavior,
-and all shipped examples.
+timeouts, organization and workflow concurrency limits, schedules, retry-run, object offload, real
+worker execution over gRPC and JetStream (plaintext, TLS and mutual TLS), auth/RBAC/refresh reuse,
+cookie CSRF, SSE, idempotency, rate limiting and fail-open behavior, and all shipped examples. Unit
+tests additionally exercise the S3 storage adapter against an in-process S3-compatible HTTP stub.
 
 ## Repository layout
 

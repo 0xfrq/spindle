@@ -104,6 +104,17 @@ tasks:
     depends_on: [boom]
 `
 
+const workflowConcurrencyYAML = `
+name: wf-concurrency-flow
+version: 1
+timeout: 30s
+concurrency:
+  max_running: 1
+tasks:
+  step:
+    type: test.step
+`
+
 const fanoutYAML = `
 name: fanout-flow
 version: 1
@@ -765,6 +776,57 @@ func TestConcurrencyLimitPreventsOverclaim(t *testing.T) {
 	dms = h.dispatch()
 	if len(dms) != 1 || dms[0].TaskKey != other {
 		t.Fatalf("second dispatch = %+v, want task %s", dms, other)
+	}
+}
+
+func TestWorkflowConcurrencyLimitPreventsOverclaim(t *testing.T) {
+	h := newHarness(t, nil)
+	wfID := h.register(workflowConcurrencyYAML)
+	worker := h.env.RegisterWorker(t, "w1", []string{"test.step"}, 4)
+	runA := h.startRun(wfID, "{}")
+	runB := h.startRun(wfID, "{}")
+
+	dms := h.dispatch()
+	if len(dms) != 1 {
+		t.Fatalf("workflow concurrency limit 1 dispatched %d tasks across two runs, want 1", len(dms))
+	}
+	first := dms[0]
+	var otherRun, otherTaskID uuid.UUID
+	if first.WorkflowRunID == runA {
+		otherRun = runB
+	} else {
+		otherRun = runA
+	}
+	if err := h.env.Pool.QueryRow(context.Background(), `SELECT id FROM task_runs WHERE workflow_run_id = $1`, otherRun).Scan(&otherTaskID); err != nil {
+		t.Fatalf("find task of the blocked run: %v", err)
+	}
+	out, err := h.env.Engine.TryClaimTask(context.Background(), otherTaskID)
+	if err != nil {
+		t.Fatalf("TryClaimTask: %v", err)
+	}
+	if out.Claimed || out.Reason != "workflow_concurrency_limit" {
+		t.Fatalf("second claim = %+v, want workflow_concurrency_limit", out)
+	}
+
+	// Completing the in-flight task releases the workflow slot for the other run.
+	if _, err := h.accept(worker, first); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if resp, err := h.succeed(worker, first, "{}"); err != nil || resp.WorkflowStatus != execution.RunCompleted {
+		t.Fatalf("succeed first run = %+v err=%v", resp, err)
+	}
+	dms = h.dispatch()
+	if len(dms) != 1 || dms[0].WorkflowRunID != otherRun || dms[0].TaskRunID != otherTaskID {
+		t.Fatalf("second dispatch = %+v, want task %s of run %s", dms, otherTaskID, otherRun)
+	}
+	if _, err := h.accept(worker, dms[0]); err != nil {
+		t.Fatalf("accept second: %v", err)
+	}
+	if resp, err := h.succeed(worker, dms[0], "{}"); err != nil || resp.WorkflowStatus != execution.RunCompleted {
+		t.Fatalf("succeed second run = %+v err=%v", resp, err)
+	}
+	if h.run(otherRun).Run.Status != execution.RunCompleted {
+		t.Fatalf("second run did not complete")
 	}
 }
 

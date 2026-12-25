@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 
 	"github.com/spindle-workflow/spindle/internal/config"
 	"github.com/spindle-workflow/spindle/internal/execution"
@@ -37,6 +39,13 @@ func discardLogger() *slog.Logger {
 // startStack launches scheduler + gRPC worker server + n worker runtimes.
 func startStack(t *testing.T, env *testutil.Env, workersCount, concurrency int) *workerStack {
 	t.Helper()
+	return startStackWith(t, env, workersCount, concurrency, nil, nil)
+}
+
+// startStackWith is startStack with optional server TLS credentials and a hook
+// to adjust each worker runtime's configuration (for example TLS settings).
+func startStackWith(t *testing.T, env *testutil.Env, workersCount, concurrency int, serverTLS *tls.Config, tuneWorker func(*config.Config)) *workerStack {
+	t.Helper()
 	logger := discardLogger()
 	wserver := workers.NewServer(env.Pool, env.Engine, workers.ServerConfig{
 		WorkerToken:       config.DevWorkerToken,
@@ -47,10 +56,14 @@ func startStack(t *testing.T, env *testutil.Env, workersCount, concurrency int) 
 	if err != nil {
 		t.Fatalf("listen grpc: %v", err)
 	}
-	grpcSrv := grpc.NewServer(
+	grpcOpts := []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(workers.UnaryMetricsInterceptor(env.Metrics, logger), wserver.AuthUnaryInterceptor),
 		grpc.ChainStreamInterceptor(workers.StreamMetricsInterceptor(env.Metrics, logger), wserver.AuthStreamInterceptor),
-	)
+	}
+	if serverTLS != nil {
+		grpcOpts = append(grpcOpts, grpc.Creds(credentials.NewTLS(serverTLS)))
+	}
+	grpcSrv := grpc.NewServer(grpcOpts...)
 	wserver.Register(grpcSrv)
 	go func() { _ = grpcSrv.Serve(lis) }()
 
@@ -69,6 +82,9 @@ func startStack(t *testing.T, env *testutil.Env, workersCount, concurrency int) 
 		wcfg.Worker.TaskTypes = nil
 		wcfg.Security.WorkerToken = config.DevWorkerToken
 		wcfg.Security.GRPCInsecure = true
+		if tuneWorker != nil {
+			tuneWorker(&wcfg)
+		}
 		rt, rerr := workers.NewRuntime(ctx, wcfg, workers.RuntimeConfig{
 			Name: "test-worker", Version: "test", Concurrency: concurrency,
 			DrainTimeout: 5 * time.Second, ResultSubmitAttempts: 3,

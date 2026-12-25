@@ -82,14 +82,20 @@ When a payload exceeds `SPINDLE_PAYLOAD_THRESHOLD_BYTES`:
   the stored reference for offloaded task outputs.
 
 References record backend, bucket, key, size, content type, SHA-256 and creation time. Retrieval verifies
-size and checksum. The filesystem store is exercised by tests; the S3 store targets any S3-compatible
-service (MinIO in Compose) and was compiled but not tested against a live S3 endpoint.
+size and checksum. The filesystem store is exercised end to end. The S3 store (AWS SDK v2, path-style
+requests) targets any S3-compatible service such as MinIO or AWS S3; it is exercised against an
+in-process S3-compatible HTTP stub (SigV4-signed path-style PUT/GET/DELETE, metadata, checksum mismatch
+and missing-object mapping) but has not been run against a live MinIO/S3 endpoint.
 
 ## Worker runtime details
 
 - Each runtime registers over gRPC (retrying with backoff), creates its durable consumer before
   registering as ONLINE so no dispatch can be published for a worker without a consumer, and then runs
   dispatch, heartbeat and command-stream loops.
+- The gRPC control channel uses TLS outside development: workers verify the server certificate using
+  the CA in `SPINDLE_GRPC_TLS_CA_FILE` (the dial address host is used as the server name). When the
+  server is also given a CA file it requires and verifies client certificates (mutual TLS). Both one-way
+  TLS and mTLS are exercised by `TestWorkerStackTLS` with generated certificates.
 - Concurrency is bounded by a semaphore. Handler panics are recovered and reported as permanent
   `TASK_PANIC` failures. Logs written through `TaskContext.Logger()` or `TaskContext.Log` are captured
   (up to 500 lines per attempt, truncated) and shipped with the result.
