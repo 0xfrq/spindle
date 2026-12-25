@@ -169,9 +169,8 @@ type eventRefs struct {
 	corr  uuid.UUID
 }
 
-// enqueueEvent writes a lifecycle event to the transactional outbox. The
-// outbox row commits atomically with the state transition; the publisher
-// forwards it to JetStream afterwards.
+// enqueueEvent writes a lifecycle event to the transactional outbox in the same
+// transaction as the state change; the publisher forwards it to JetStream afterwards.
 func (e *Engine) enqueueEvent(ctx context.Context, q querier, refs eventRefs, eventType string, taskRunID, attemptID *uuid.UUID, data any) error {
 	id := uuid.New()
 	env := events.Envelope{
@@ -285,9 +284,8 @@ func (e *Engine) loadRunInput(ctx context.Context, run *runState) (json.RawMessa
 	return data, nil
 }
 
-// enqueueDispatch inserts the task dispatch message into the transactional
-// outbox. The message ID is the outbox row ID, so broker-side de-duplication
-// and republishing share one identity.
+// enqueueDispatch writes a task dispatch to the outbox using the outbox row ID as
+// message ID, so deduplication and republishing share one identity.
 func (e *Engine) enqueueDispatch(ctx context.Context, tx pgx.Tx, now time.Time, msg *events.DispatchMessage) error {
 	id := uuid.NewString()
 	msg.MessageID = id
@@ -516,9 +514,8 @@ type CreateRunParams struct {
 	CorrelationID  uuid.UUID
 }
 
-// CreateRun validates the input, resolves the requested workflow version and
-// durably inserts a PENDING run with all task runs BLOCKED. No task is ever
-// executed in the API process; the scheduler promotes and dispatches tasks.
+// CreateRun validates input, resolves the workflow version and inserts a PENDING run
+// with all tasks BLOCKED; the scheduler promotes and dispatches tasks.
 func (e *Engine) legacyCreateRun(ctx context.Context, p CreateRunParams) (*RunDetail, error) {
 	version, err := e.wf.GetVersion(ctx, p.OrganizationID, p.WorkflowID, p.Version)
 	if err != nil {
@@ -595,9 +592,8 @@ func (e *Engine) legacyCreateRun(ctx context.Context, p CreateRunParams) (*RunDe
 	return e.GetRun(ctx, p.OrganizationID, runID)
 }
 
-// StartPendingRuns promotes up to limit PENDING runs to RUNNING. Root tasks
-// (no dependencies) become READY. Runs are claimed with FOR UPDATE SKIP LOCKED
-// so any number of schedulers can run this concurrently.
+// StartPendingRuns promotes up to limit PENDING runs to RUNNING with root tasks READY,
+// using FOR UPDATE SKIP LOCKED so scheduler replicas run concurrently.
 func (e *Engine) StartPendingRuns(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {
 		limit = 50

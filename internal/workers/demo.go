@@ -11,10 +11,8 @@ import (
 	"github.com/spindle-workflow/spindle/pkg/sdk"
 )
 
-// NewRegistry builds a handler registry. When demo is true the built-in
-// demonstration handlers are registered so examples and end-to-end tests can
-// run without custom code. Production deployments register their own handlers
-// and disable demo handlers with SPINDLE_DEMO_HANDLERS=false.
+// NewRegistry builds a handler registry and, when demo is true, registers the built-in
+// demonstration handlers; production deployments ship their own and set SPINDLE_DEMO_HANDLERS=false.
 func NewRegistry(demo bool) *sdk.Registry {
 	reg := sdk.NewRegistry()
 	if demo {
@@ -153,9 +151,8 @@ type flakyInput struct {
 	Code      string `json:"code"`
 }
 
-// core.flaky fails on its first fail_times attempts and then succeeds. The
-// attempt number comes from the authoritative attempt record, so the behaviour
-// is deterministic across workers and redeliveries.
+// core.flaky fails its first fail_times attempts then succeeds; the authoritative
+// attempt number keeps it deterministic across workers and redeliveries.
 func handleFlaky(ctx context.Context, tc *sdk.TaskContext, input []byte) ([]byte, error) {
 	var in flakyInput
 	if err := decodeInput(input, &in); err != nil {
@@ -182,11 +179,8 @@ type sideEffectInput struct {
 	WorkMS int    `json:"work_ms"`
 }
 
-// core.side_effect models an external side effect (sending an email, charging
-// a card) made idempotent through tc.IdempotencyKey. Spindle guarantees
-// at-least-once delivery, so the effect identity is derived deterministically
-// from the logical task key: re-executions observe the same effect ID instead
-// of applying a duplicate effect.
+// core.side_effect models an idempotent external effect keyed by tc.IdempotencyKey,
+// so at-least-once re-executions observe the same effect ID instead of repeating it.
 func handleSideEffect(ctx context.Context, tc *sdk.TaskContext, input []byte) ([]byte, error) {
 	var in sideEffectInput
 	if err := decodeInput(input, &in); err != nil {

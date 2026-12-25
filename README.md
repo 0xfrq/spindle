@@ -167,37 +167,38 @@ Input mapping rules:
 
 ## Execution semantics
 
-- **Run states**: `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLING`, `CANCELLED`, `TIMED_OUT`.
-- **Task states**: `BLOCKED`, `READY`, `SCHEDULED`, `RUNNING`, `RETRY_WAIT`, `COMPLETED`, `FAILED`,
-  `CANCELLED`, `TIMED_OUT`, `SKIPPED`. `DISPATCHED` is intentionally folded into `SCHEDULED`: a task is
-  `SCHEDULED` from the moment an attempt and dispatch intent are committed until a worker accepts the
-  lease.
-- **Attempt states**: `CREATED`, `LEASED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `TIMED_OUT`,
-  `LEASE_EXPIRED`, `CANCELLED`. `CREATED` is never persisted: attempts are inserted directly as `LEASED`
-  because attempt creation and lease reservation happen in one transaction.
-- **Leases and fencing**: workers renew leases through heartbeats. Every result is checked against the
-  lease token, the assigned worker and `task_runs.current_attempt_id`; results from a stale or superseded
-  attempt are rejected. Results arriving after the attempt deadline are recorded as timeouts.
-- **Retries**: exponential backoff computed from `retry` (`retries: N` is shorthand for `max_attempts`),
-  with equal jitter when enabled (`jitter: true` uses `[delay/2, delay]`). The computed delay is persisted
-  as `task_runs.next_run_at`.
-- **Failure policy**: fail-fast. A terminal task failure fails the run, cancels not-yet-started tasks and
-  marks dependents `SKIPPED`; attempts already running settle truthfully.
-- **Cancellation**: cooperative. `POST /api/v1/runs/{id}/cancel` moves the run to `CANCELLING`, workers
-  receive cancel directives through heartbeats, and after the grace period remaining attempts are force
-  cancelled and the run is finalized as `CANCELLED`.
-- **Workflow timeouts**: a run past its deadline moves to `CANCELLING` with reason `timeout` and is
-  finalized as `TIMED_OUT`.
-- **Retry-run**: `POST /api/v1/runs/{id}/retry` restarts a `FAILED` or `TIMED_OUT` run. Completed tasks
-  are preserved; remaining tasks are reset and attempt numbers continue monotonically.
-- **Idempotency**: `Idempotency-Key` on `POST` endpoints reserves the key in PostgreSQL, stores the
-  response for 24 hours and replays it for identical requests. Reusing a key with a different request
-  body returns `409 idempotency_conflict`.
-- **Worker dispatch**: each worker has a durable JetStream pull consumer (`w_<worker_id>`) filtered to
-  its task types. Dispatches fan out through NATS subjects; the first worker to win `AcceptTask` in
-  PostgreSQL runs the task. Duplicate deliveries are acknowledged and ignored.
-- **Schedules**: 5-field cron with IANA timezones (tzdata is embedded). A firing creates the run and
-  advances `next_run_at` in one transaction. Missed slots are skipped, not replayed.
+Runs move through `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLING`, `CANCELLED` and
+`TIMED_OUT`. Tasks move through `BLOCKED`, `READY`, `SCHEDULED`, `RUNNING`, `RETRY_WAIT`, `COMPLETED`,
+`FAILED`, `CANCELLED`, `TIMED_OUT` and `SKIPPED`. `DISPATCHED` is intentionally folded into
+`SCHEDULED`: a task is `SCHEDULED` from the moment an attempt and dispatch intent are committed until a
+worker accepts the lease. Attempts move through `CREATED`, `LEASED`, `RUNNING`, `SUCCEEDED`, `FAILED`,
+`TIMED_OUT`, `LEASE_EXPIRED` and `CANCELLED`; `CREATED` is never persisted because attempt creation and
+lease reservation happen in one transaction.
+
+Workers renew leases through heartbeats. Every result is checked against the lease token, the assigned
+worker and `task_runs.current_attempt_id`, and results from a stale or superseded attempt are rejected.
+Results arriving after the attempt deadline are recorded as timeouts.
+
+Retries use exponential backoff computed from `retry` (`retries: N` is shorthand for `max_attempts`),
+with equal jitter when enabled (`jitter: true` uses `[delay/2, delay]`). The computed delay is persisted
+as `task_runs.next_run_at`. Failure policy is fail-fast: a terminal task failure fails the run, cancels
+not-yet-started tasks and marks dependents `SKIPPED`, while attempts already running settle truthfully.
+
+Cancellation is cooperative. `POST /api/v1/runs/{id}/cancel` moves the run to `CANCELLING`, workers
+receive cancel directives through heartbeats, and after the grace period remaining attempts are force
+cancelled and the run is finalized as `CANCELLED`. A run past its workflow deadline moves to `CANCELLING`
+with reason `timeout` and is finalized as `TIMED_OUT`.
+
+`POST /api/v1/runs/{id}/retry` restarts a `FAILED` or `TIMED_OUT` run. Completed tasks are preserved,
+remaining tasks are reset and attempt numbers continue monotonically. `Idempotency-Key` on `POST`
+endpoints reserves the key in PostgreSQL, stores the response for 24 hours and replays it for identical
+requests; reusing a key with a different request body returns `409 idempotency_conflict`.
+
+Each worker has a durable JetStream pull consumer (`w_<worker_id>`) filtered to its task types.
+Dispatches fan out through NATS subjects, and the first worker to win `AcceptTask` in PostgreSQL runs the
+task; duplicate deliveries are acknowledged and ignored. Schedules use 5-field cron with IANA timezones
+(tzdata is embedded). A firing creates the run and advances `next_run_at` in one transaction, and missed
+slots are skipped rather than replayed.
 
 ## Configuration
 
@@ -242,8 +243,8 @@ All configuration is environment driven (`internal/config`). Important variables
   `spindle run --watch` and `spindle runs watch` exit with the run outcome: `0` completed, `3` failed,
   `4` cancelled, `5` timed out; usage/other errors exit `1` or `2`.
 - Console: see [`docs/console.md`](docs/console.md). It renders only real API data. The console is
-  labelled a *draft without direction*: it was built without an interactive design brief and uses
-  conservative default dials (ENERGY 1 / RHYTHM 1 / MOTION 1).
+  labelled *draft without direction* in the footer of every page and on the login screen: it was built
+  without an interactive design brief and uses conservative default dials (ENERGY 1 / RHYTHM 1 / MOTION 1).
 
 ## Testing
 

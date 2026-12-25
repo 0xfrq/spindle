@@ -1,7 +1,5 @@
-// Command spindle-api runs Spindle's HTTP control plane and the WorkerControl
-// gRPC service. It never executes workflow tasks itself: tasks are dispatched
-// through JetStream to workers, and the scheduler process promotes and
-// dispatches work.
+// Command spindle-api runs the HTTP control plane and WorkerControl gRPC service.
+// It never executes tasks; the scheduler promotes and dispatches work to workers.
 package main
 
 import (

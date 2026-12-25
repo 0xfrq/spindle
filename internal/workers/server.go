@@ -484,9 +484,8 @@ func (s *Server) StreamCommands(req *spindlev1.StreamCommandsRequest, stream grp
 	}
 }
 
-// NotifyCancel pushes a cancellation command to every open command stream of
-// the worker. Delivery is best effort: the worker heartbeat also returns
-// cancellation directives, so a dropped stream command is still delivered.
+// NotifyCancel pushes a cancellation command to open command streams; the worker
+// heartbeat also returns directives so dropped commands are still delivered.
 func (s *Server) NotifyCancel(n execution.CancelNotification) bool {
 	cmd := &spindlev1.WorkerCommand{
 		Type: "CANCEL_TASK", AttemptId: n.AttemptID.String(), TaskRunId: n.TaskRunID.String(),
@@ -505,9 +504,8 @@ func (s *Server) NotifyCancel(n execution.CancelNotification) bool {
 	return delivered
 }
 
-// RunCancelNotifier periodically claims pending cancellation notifications
-// from the database and pushes them to connected workers. It runs inside the
-// API process until ctx is cancelled.
+// RunCancelNotifier claims pending cancellation notifications and pushes them to
+// connected workers until ctx is cancelled.
 func (s *Server) RunCancelNotifier(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {
 		interval = 250 * time.Millisecond

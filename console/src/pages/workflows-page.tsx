@@ -168,7 +168,7 @@ export function WorkflowsPage() {
                     {query.data.items.map((wf) => (
                       <tr key={wf.id} className="border-b border-border/70 last:border-0 hover:bg-muted/40">
                         <td className="px-4 py-2.5">
-                          <Link to={"/workflows/" + wf.id} className="font-medium text-primary underline-offset-2 hover:underline">
+                          <Link to={"/workflows/" + wf.id} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-2 hover:underline sm:min-h-0">
                             {wf.name}
                           </Link>
                           {wf.description ? <p className="mt-0.5 line-clamp-1 max-w-md text-xs text-muted-foreground">{wf.description}</p> : null}

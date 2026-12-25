@@ -31,9 +31,8 @@ type ClaimOutcome struct {
 	TaskType  string
 }
 
-// ReadyTaskCandidates returns runnable task runs of RUNNING workflows that
-// are due now, oldest first. The list is advisory: every candidate is
-// re-validated and locked inside TryClaimTask.
+// ReadyTaskCandidates lists due runnable tasks oldest first; the list is advisory
+// and every candidate is re-validated and locked inside TryClaimTask.
 func (e *Engine) ReadyTaskCandidates(ctx context.Context, limit int) ([]ReadyCandidate, error) {
 	if limit <= 0 {
 		limit = 50
@@ -59,21 +58,8 @@ func (e *Engine) ReadyTaskCandidates(ctx context.Context, limit int) ([]ReadyCan
 	return out, rows.Err()
 }
 
-// TryClaimTask attempts to claim one READY or due RETRY_WAIT task run. The
-// claim is a single transaction that:
-//
-//  1. locks the workflow run (global lock order: run -> task -> attempt) and
-//     re-checks that it is still RUNNING;
-//  2. locks the task run with SKIP LOCKED and re-checks readiness and due time;
-//  3. serializes concurrency accounting per organization and per workflow
-//     definition with transaction-scoped advisory locks, then enforces both
-//     limits exactly;
-//  4. resolves the task input mapping from the run input and dependency outputs;
-//  5. creates the next attempt (LEASED, with lease token, lease expiry and
-//     absolute execution deadline), moves the task to SCHEDULED and increments
-//     the retry budget counter;
-//  6. records execution events and the durable dispatch intent in the
-//     transactional outbox.
+// TryClaimTask claims one ready or due retry task in a single transaction, locking
+// run -> task -> attempt and enforcing concurrency, input resolution and outbox writes.
 func (e *Engine) TryClaimTask(ctx context.Context, taskID uuid.UUID) (*ClaimOutcome, error) {
 	out := &ClaimOutcome{Reason: "missing"}
 	err := e.WithTx(ctx, func(tx pgx.Tx) error {
@@ -247,10 +233,8 @@ func (e *Engine) TryClaimTask(ctx context.Context, taskID uuid.UUID) (*ClaimOutc
 	return out, nil
 }
 
-// ancestorTaskKeys returns every transitive dependency of taskKey in
-// definition order-independent (sorted) form. Validation permits $ref entries
-// to any transitive ancestor, so input resolution must load all of them, not
-// only direct dependencies.
+// ancestorTaskKeys returns every transitive dependency of taskKey, sorted; $ref
+// validation allows any transitive ancestor, so input resolution needs them all.
 func ancestorTaskKeys(def *workflows.Definition, taskKey string) []string {
 	seen := map[string]bool{}
 	var walk func(key string)
@@ -276,9 +260,8 @@ func ancestorTaskKeys(def *workflows.Definition, taskKey string) []string {
 	return keys
 }
 
-// resolveTaskInput evaluates the task input mapping from the run input and
-// the outputs of completed ancestor tasks (loading offloaded objects and
-// verifying their checksums).
+// resolveTaskInput evaluates the input mapping from run input and completed ancestor
+// outputs, loading offloaded payloads and verifying their checksums.
 func (e *Engine) resolveTaskInput(ctx context.Context, q dbtx, def *workflows.Definition, run *runState, task *taskState) (json.RawMessage, error) {
 	runInput, err := e.loadRunInput(ctx, run)
 	if err != nil {
@@ -323,9 +306,8 @@ func (e *Engine) resolveTaskInput(ctx context.Context, q dbtx, def *workflows.De
 	return workflows.ResolveInput(template, workflows.EvalContext{Input: runInput, Tasks: outputs})
 }
 
-// failTaskAtClaim fails a task deterministically at claim time (for example an
-// input mapping that references missing runtime data). A FAILED attempt row is
-// still recorded so every task failure has an auditable attempt.
+// failTaskAtClaim fails a task deterministically at claim time while still recording
+// a FAILED attempt so every task failure has an auditable attempt.
 func (e *Engine) failTaskAtClaim(ctx context.Context, tx pgx.Tx, run *runState, task *taskState, taskDef workflows.Task, code, message string, now time.Time) error {
 	failure := &Failure{Code: code, Message: message, Retryable: false, TaskKey: task.TaskKey, TaskType: task.TaskType}
 	fjson := failureJSON(failure)

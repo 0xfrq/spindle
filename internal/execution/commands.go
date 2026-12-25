@@ -11,11 +11,8 @@ import (
 	"github.com/spindle-workflow/spindle/internal/workflows"
 )
 
-// RequestCancel requests cancellation of a PENDING or RUNNING workflow run.
-// The transition to CANCELLING is durable and idempotent: tasks that have not
-// started are settled immediately, running attempts are asked to stop and the
-// run is finalized once they settle or the grace period elapses. Requesting
-// cancellation of an already CANCELLING run returns the current state.
+// RequestCancel durably moves a PENDING or RUNNING run to CANCELLING: unstarted tasks
+// settle now and running attempts stop, or are force-cancelled after the grace period.
 func (e *Engine) RequestCancel(ctx context.Context, orgID, runID uuid.UUID) (*RunDetail, error) {
 	err := e.WithTx(ctx, func(tx pgx.Tx) error {
 		run, err := lockRun(ctx, tx, runID)
@@ -47,11 +44,8 @@ func (e *Engine) RequestCancel(ctx context.Context, orgID, runID uuid.UUID) (*Ru
 	return e.GetRun(ctx, orgID, runID)
 }
 
-// RetryRun starts a new execution attempt of a FAILED or TIMED_OUT workflow
-// run. Completed tasks keep their recorded output; every other task is reset
-// to BLOCKED, its retry budget is restored and tasks whose dependencies are
-// all COMPLETED become READY again. Prior attempt rows and events are kept as
-// an immutable audit history (attempt numbers stay monotonic).
+// RetryRun restarts a FAILED or TIMED_OUT run while preserving completed task output;
+// other tasks reset to BLOCKED and prior attempts stay as monotonic audit history.
 func (e *Engine) RetryRun(ctx context.Context, orgID, runID uuid.UUID) (*RunDetail, error) {
 	err := e.WithTx(ctx, func(tx pgx.Tx) error {
 		run, err := lockRun(ctx, tx, runID)

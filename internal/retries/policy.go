@@ -1,7 +1,5 @@
-// Package retries implements retry policy validation and backoff computation.
-// Delays are computed once when a failure is recorded and persisted as an
-// absolute next_run_at timestamp so no in-memory timer is needed for durable
-// scheduling.
+// Package retries validates retry policy and computes backoff persisted as an absolute
+// next_run_at timestamp, so durable scheduling needs no in-memory timer.
 package retries
 
 import (
@@ -62,10 +60,8 @@ func (p Policy) ShouldRetry(attemptsUsed int) bool {
 // RandFloat64 is the subset of *rand.Rand used for jitter.
 type RandFloat64 interface{ Float64() float64 }
 
-// Delay returns the backoff before the next attempt after the failedAttempt-th
-// attempt failed (failedAttempt is 1-based within the current retry budget).
-// With Jitter enabled the result is equal jitter: uniform in [base/2, base].
-// r may be nil only when Jitter is false.
+// Delay returns the backoff after the 1-based failedAttempt; with Jitter enabled the
+// result is equal jitter uniform in [base/2, base]. r may be nil when Jitter is false.
 func (p Policy) Delay(failedAttempt int, r RandFloat64) time.Duration {
 	if p.InitialDelay <= 0 {
 		return 0

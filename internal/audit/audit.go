@@ -1,7 +1,5 @@
-// Package audit records security-relevant control-plane actions in the
-// append-only audit_logs table. Audit writes are best effort: a failure to
-// record an audit entry is logged loudly but never rolls back the action it
-// describes, because the action has already been authorized and committed.
+// Package audit appends security-relevant actions to audit_logs; write failures are
+// logged but never rolled back because the action has already committed.
 package audit
 
 import (

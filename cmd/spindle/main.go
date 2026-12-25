@@ -1,6 +1,5 @@
-// Command spindle is the Spindle command-line client. It talks to the
-// control-plane HTTP API, stores credentials in ~/.spindle/config.json and
-// supports JSON output for scripting.
+// Command spindle is the CLI client for the control-plane API; it stores credentials
+// in ~/.spindle/config.json and supports JSON output for scripting.
 package main
 
 import (
@@ -202,9 +201,8 @@ func parseErrorResponse(status int, body []byte) error {
 	return &apiError{Status: status, Code: "http_error", Message: msg}
 }
 
-// raw performs a request without retrying refresh. It returns status, headers
-// and body; non-2xx responses are NOT treated as Go errors so callers can
-// inspect them.
+// raw performs a request without token refresh and returns status, headers and body;
+// non-2xx responses are not Go errors so callers can inspect them.
 func (c *apiClient) raw(method, path, contentType string, payload []byte, auth bool, headers map[string]string) (int, http.Header, []byte, error) {
 	var body io.Reader
 	if payload != nil {
@@ -270,9 +268,8 @@ func (c *apiClient) refreshAccessToken() error {
 	return nil
 }
 
-// call performs a JSON API request with authentication and one automatic
-// token refresh on 401. It returns the response body for 2xx statuses and an
-// *apiError otherwise.
+// call performs an authenticated JSON request with one refresh on 401, returning the
+// response body for 2xx statuses and an *apiError otherwise.
 func (c *apiClient) call(method, path string, in any, headers map[string]string) ([]byte, http.Header, error) {
 	var payload []byte
 	if in != nil {
@@ -346,7 +343,7 @@ func newRootCmd() *cobra.Command {
 	app := &appContext{opts: opts, in: bufio.NewReader(os.Stdin)}
 	root := &cobra.Command{
 		Use:           "spindle",
-		Short:         "Spindle — self-hosted distributed workflow orchestration",
+		Short:         "Spindle: self-hosted distributed workflow orchestration",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {

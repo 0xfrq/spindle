@@ -1,8 +1,5 @@
-// Package scheduler runs Spindle's durable scheduling loops: starting pending
-// runs, claiming and dispatching ready tasks, publishing the transactional
-// outbox, reconciling leases/deadlines/cancellations and firing schedules.
-// Every loop is safe to run concurrently in many scheduler replicas because
-// coordination happens in PostgreSQL through row locks and SKIP LOCKED.
+// Package scheduler runs durable loops for promotion, dispatch, outbox publishing,
+// reconciliation and cron; lock-based PostgreSQL coordination makes replicas safe.
 package scheduler
 
 import (
@@ -45,9 +42,8 @@ type loop struct {
 	fn       func(context.Context) error
 }
 
-// Run blocks until ctx is cancelled, executing every loop on its own
-// goroutine. Transient loop errors are logged and retried on the next tick;
-// they never terminate the scheduler.
+// Run blocks until ctx is cancelled with one goroutine per loop; transient errors
+// are logged and retried on the next tick.
 func (s *Scheduler) Run(ctx context.Context) {
 	loops := []loop{
 		{"start_pending", s.cfg.PollInterval, s.StartPendingOnce},
@@ -105,9 +101,8 @@ func (s *Scheduler) StartPendingOnce(ctx context.Context) error {
 	return nil
 }
 
-// DispatchOnce claims up to BatchSize ready tasks and commits their dispatch
-// intents to the outbox. Candidates are overscanned so fairness limits on the
-// first candidates do not stall unrelated organizations.
+// DispatchOnce claims up to BatchSize ready tasks into the outbox, overscanning
+// candidates so fairness limits do not stall unrelated organizations.
 func (s *Scheduler) DispatchOnce(ctx context.Context) error {
 	overscan := s.cfg.BatchSize * 4
 	if overscan > 2000 {
@@ -140,9 +135,8 @@ func (s *Scheduler) DispatchOnce(ctx context.Context) error {
 	return nil
 }
 
-// ReconcileOnce runs all recovery steps in order: expired attempts (lease or
-// deadline), cancellation finalization, workflow deadlines and terminal-run
-// repair.
+// ReconcileOnce runs expired attempts, cancellation finalization, workflow
+// deadlines and terminal-run repair.
 func (s *Scheduler) ReconcileOnce(ctx context.Context) error {
 	var errs []error
 	if n, err := s.eng.ExpireAttempts(ctx, s.cfg.BatchSize); err != nil {
@@ -180,10 +174,8 @@ func (s *Scheduler) SchedulesOnce(ctx context.Context) error {
 	return nil
 }
 
-// OutboxOnce publishes pending outbox events to JetStream in batches. Events
-// that fail to publish stay pending (with attempts and last_error recorded)
-// and are retried on the next iteration; events published before a failed
-// commit are re-published idempotently with the same Nats-Msg-Id.
+// OutboxOnce publishes pending events in batches; failures stay pending for retry,
+// and re-publication reuses the Nats-Msg-Id for broker deduplication.
 func (s *Scheduler) OutboxOnce(ctx context.Context) error {
 	if s.bus == nil {
 		return nil

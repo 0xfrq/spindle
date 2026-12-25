@@ -28,11 +28,8 @@ tasks:
     type: core.echo
 `
 
-// TestWorkerStackTLS runs the real WorkerControl gRPC server, scheduler loops
-// and worker runtime over TLS: once with a server certificate only (one-way
-// TLS, as in the shipped Kubernetes/Helm manifests) and once with mutual TLS
-// requiring a client certificate. Each mode also checks that a client which
-// does not satisfy the server's transport requirements cannot register.
+// TestWorkerStackTLS runs the real gRPC server, scheduler loops and worker runtime
+// over one-way and mutual TLS, rejecting clients that miss required transport credentials.
 func TestWorkerStackTLS(t *testing.T) {
 	cases := []struct {
 		name   string

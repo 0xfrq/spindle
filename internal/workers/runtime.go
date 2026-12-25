@@ -80,10 +80,8 @@ type pendingResult struct {
 	logs       []*spindlev1.TaskLogLine
 }
 
-// Runtime is one distributed worker process: it registers with the control
-// plane, consumes dispatch messages for its task types, executes handlers
-// with bounded concurrency, renews leases, reports results and shuts down
-// gracefully.
+// Runtime is one worker process: it registers, consumes its task-type dispatches,
+// runs handlers with bounded concurrency, renews leases, reports and drains gracefully.
 type Runtime struct {
 	cfg      config.Config
 	rcfg     RuntimeConfig
@@ -108,9 +106,8 @@ type Runtime struct {
 	regOnce    sync.Once
 }
 
-// NewRuntime connects the NATS/JetStream transport and builds the gRPC worker
-// client. Registration happens in Run so transient control-plane outages are
-// retried.
+// NewRuntime connects NATS/JetStream and builds the gRPC client; Run performs
+// registration so transient control-plane outages are retried.
 func NewRuntime(ctx context.Context, cfg config.Config, rcfg RuntimeConfig, registry *sdk.Registry, logger *slog.Logger, metrics *observability.Metrics) (*Runtime, error) {
 	if registry == nil {
 		return nil, errors.New("handler registry is required")
@@ -250,11 +247,8 @@ func workerAuthStream(token string) grpc.StreamClientInterceptor {
 // Run registers the worker and blocks until ctx is cancelled, then drains
 // in-flight tasks up to DrainTimeout and deregisters.
 func (r *Runtime) Run(ctx context.Context) error {
-	// Create the durable consumer BEFORE registering the worker as ONLINE so
-	// no dispatch published for this worker can land in the stream before its
-	// consumer exists. DeliverNew consumers only see messages published after
-	// creation; attempts that outlive a crashed worker are re-dispatched by the
-	// reconciler after their lease expires.
+	// Create the durable consumer before registering ONLINE so no dispatch can land
+	// before its consumer exists; crashed attempts are re-dispatched after lease expiry.
 	consCtx, cancelCons := context.WithTimeout(context.Background(), 10*time.Second)
 	consumer, err := r.bus.NewWorkerConsumer(consCtx, r.workerID.String(), r.taskTypes)
 	cancelCons()
@@ -695,9 +689,8 @@ func (r *Runtime) heartbeatLoop(ctx context.Context) {
 
 func (r *Runtime) sendHeartbeat(ctx context.Context) {
 	var leases []*spindlev1.LeaseRef
-	// Only attempts that have been accepted (have an in-flight entry) carry
-	// leases; the lease token lives in the dispatch message and is stored on
-	// the runningTask at accept time.
+	// Only accepted attempts carry leases; the token arrives in the dispatch
+	// message and is stored on runningTask at accept time.
 	r.inFlight.Range(func(key, value any) bool {
 		rt := value.(*runningTask)
 		if rt.leaseToken != uuid.Nil {

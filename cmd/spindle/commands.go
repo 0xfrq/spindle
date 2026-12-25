@@ -13,8 +13,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// ---------- shared API view structs ----------
-
 type runSummaryView struct {
 	ID              string          `json:"id"`
 	WorkflowID      string          `json:"workflow_id"`
@@ -151,8 +149,6 @@ func resolveWorkflow(app *appContext, arg string) (id string, raw json.RawMessag
 	}
 	return "", nil, fmt.Errorf("workflow %q not found (use 'spindle workflows list' to see available workflows)", arg)
 }
-
-// ---------- workflows ----------
 
 func newWorkflowsCmd(app *appContext) *cobra.Command {
 	cmd := &cobra.Command{Use: "workflows", Aliases: []string{"workflow", "wf"}, Short: "Manage workflow definitions"}
@@ -374,8 +370,6 @@ func sortStrings(s []string) {
 	}
 }
 
-// ---------- run & runs ----------
-
 func newRunCmd(app *appContext) *cobra.Command {
 	var input, inputFile, versionStr, key string
 	var version int
@@ -449,9 +443,8 @@ func newRunCmd(app *appContext) *cobra.Command {
 	return cmd
 }
 
-// watchRun polls the run until it reaches a terminal state, printing task and
-// run status transitions, then returns an exitError carrying the run's exit
-// code (0 completed, 3 failed, 4 cancelled, 5 timed out).
+// watchRun polls until the run is terminal and returns its exit code
+// (0 completed, 3 failed, 4 cancelled, 5 timed out).
 func watchRun(app *appContext, cmd *cobra.Command, runID string) error {
 	out := cmd.OutOrStdout()
 	c := app.client()
@@ -788,8 +781,6 @@ func newRunsCmd(app *appContext) *cobra.Command {
 	return cmd
 }
 
-// ---------- workers ----------
-
 func newWorkersCmd(app *appContext) *cobra.Command {
 	cmd := &cobra.Command{Use: "workers", Aliases: []string{"worker"}, Short: "Inspect registered workers"}
 	list := &cobra.Command{
@@ -893,8 +884,6 @@ func newWorkersCmd(app *appContext) *cobra.Command {
 	cmd.AddCommand(list, inspect)
 	return cmd
 }
-
-// ---------- schedules ----------
 
 func newSchedulesCmd(app *appContext) *cobra.Command {
 	cmd := &cobra.Command{Use: "schedules", Aliases: []string{"schedule"}, Short: "Manage cron schedules"}

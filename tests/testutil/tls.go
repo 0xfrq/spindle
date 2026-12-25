@@ -15,9 +15,8 @@ import (
 	"time"
 )
 
-// TLSCerts holds PEM file paths for a throwaway test CA, server certificate
-// and client certificate. The server certificate is valid for 127.0.0.1,
-// ::1, localhost and spindle-api.
+// TLSCerts holds PEM paths for a throwaway test CA and certs; the server cert is
+// valid for 127.0.0.1, ::1, localhost and spindle-api.
 type TLSCerts struct {
 	Dir            string
 	CAFile         string

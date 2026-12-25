@@ -1,6 +1,5 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  darkMode: ["class"],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
@@ -28,12 +27,6 @@ export default {
       fontFamily: {
         sans: ["IBM Plex Sans", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["IBM Plex Mono", "ui-monospace", "SFMono-Regular", "monospace"],
-      },
-      keyframes: {
-        "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
-      },
-      animation: {
-        "fade-in": "fade-in 150ms ease-out",
       },
     },
   },

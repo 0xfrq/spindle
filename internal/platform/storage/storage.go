@@ -1,7 +1,5 @@
-// Package storage provides object storage adapters for large workflow inputs
-// and task outputs. PostgreSQL stores only small metadata references; payload
-// bytes live in a filesystem directory (development) or an S3-compatible
-// bucket (production, MinIO locally).
+// Package storage offloads large workflow payloads to a filesystem directory or an
+// S3-compatible bucket while PostgreSQL holds only metadata references.
 package storage
 
 import (

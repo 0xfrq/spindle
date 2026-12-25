@@ -1,6 +1,5 @@
-// Package config loads all Spindle runtime configuration from environment
-// variables. Every binary (api, scheduler, worker, cli) uses the same loader so
-// that shared settings such as the database URL and lease TTL are consistent.
+// Package config loads all runtime configuration from environment variables so every
+// binary shares settings such as the database URL and lease TTL.
 package config
 
 import (

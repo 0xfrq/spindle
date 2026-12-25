@@ -22,6 +22,7 @@ function AuthGate() {
   useEffect(() => {
     const onUnauthorized = () => {
       qc.clear();
+      window.location.assign("/");
     };
     window.addEventListener("spindle:unauthorized", onUnauthorized);
     return () => window.removeEventListener("spindle:unauthorized", onUnauthorized);

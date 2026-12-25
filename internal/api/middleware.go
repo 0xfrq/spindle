@@ -398,10 +398,8 @@ func (s *Server) clearAuthCookies(w http.ResponseWriter) {
 	}
 }
 
-// idempotency makes POST endpoints safe to retry. The first request with a
-// given Idempotency-Key reserves the key in PostgreSQL and stores the
-// response; replays with the same request hash receive the stored response,
-// while reusing the key for a different request is rejected with 409.
+// idempotency reserves Idempotency-Key in PostgreSQL, replays stored responses for
+// identical requests and rejects a different request body with 409.
 func (s *Server) idempotency(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := strings.TrimSpace(r.Header.Get("Idempotency-Key"))

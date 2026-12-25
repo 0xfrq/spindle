@@ -39,9 +39,8 @@ func retryReason(f *Failure, attemptStatus string) string {
 	}
 }
 
-// applyFailure finalizes a failed attempt and applies retry policy, fail-fast
-// workflow failure, or cancellation settlement. It runs inside the caller's
-// transaction with the run, task and attempt rows already locked.
+// applyFailure finalizes a failed attempt and applies retry, fail-fast or cancellation
+// settlement with the run, task and attempt rows already locked.
 func (e *Engine) applyFailure(ctx context.Context, tx pgx.Tx, def *workflows.Definition, run *runState, task *taskState, att *attemptState, failure *Failure, attemptStatus, eventType string, now time.Time) (retryScheduled bool, nextRunAt *time.Time, err error) {
 	if failure.AttemptID == "" {
 		failure.AttemptID = att.ID.String()
@@ -142,11 +141,8 @@ func (e *Engine) applyFailure(ctx context.Context, tx pgx.Tx, def *workflows.Def
 	return false, nil, nil
 }
 
-// failWorkflowFast marks a RUNNING workflow FAILED after a terminal task
-// failure. Tasks that have not started are CANCELLED (READY/RETRY_WAIT/
-// SCHEDULED) or SKIPPED (BLOCKED). Already RUNNING attempts are allowed to
-// settle: their results are recorded truthfully on the task run, but can no
-// longer change the terminal workflow state or release dependents.
+// failWorkflowFast fails a RUNNING run after a terminal task failure: unstarted tasks
+// are CANCELLED or SKIPPED, while running attempts settle without changing the run.
 func (e *Engine) failWorkflowFast(ctx context.Context, tx pgx.Tx, run *runState, failedTask *taskState, failure *Failure, att *attemptState, now time.Time) error {
 	wfErr := &Failure{
 		Code: failure.Code, Message: failure.Message, Retryable: failure.Retryable, TimedOut: failure.TimedOut,
@@ -329,9 +325,8 @@ func (e *Engine) finalizeIfAllDone(ctx context.Context, tx pgx.Tx, run *runState
 	return nil
 }
 
-// beginCancel transitions a PENDING or RUNNING workflow into CANCELLING,
-// cancels everything that has not started executing and finalizes immediately
-// when no attempt is RUNNING. reason is "user" or "timeout".
+// beginCancel moves a PENDING or RUNNING run to CANCELLING, cancels unstarted tasks
+// and finalizes immediately when no attempt is RUNNING; reason is user or timeout.
 func (e *Engine) beginCancel(ctx context.Context, tx pgx.Tx, run *runState, reason string, now time.Time) error {
 	if run.Status != RunPending && run.Status != RunRunning {
 		return nil
@@ -424,9 +419,8 @@ func (e *Engine) beginCancel(ctx context.Context, tx pgx.Tx, run *runState, reas
 	return err
 }
 
-// finalizeCancelling moves a CANCELLING workflow to CANCELLED (or TIMED_OUT
-// when caused by the workflow deadline) once no active attempt remains, or
-// once the cancellation grace period has elapsed.
+// finalizeCancelling moves CANCELLING to CANCELLED (or TIMED_OUT for workflow
+// deadlines) once no attempt remains or the cancellation grace period elapses.
 func (e *Engine) finalizeCancelling(ctx context.Context, tx pgx.Tx, run *runState, now time.Time) (bool, error) {
 	if run.Status != RunCancelling {
 		return false, nil

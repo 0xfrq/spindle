@@ -119,7 +119,7 @@ export function RunsPage() {
                     {runs.data.items.map((r) => (
                       <tr key={r.id} className="border-b border-border/70 last:border-0 hover:bg-muted/40">
                         <td className="px-4 py-2.5">
-                          <Link to={"/runs/" + r.id} className="mono-id text-primary underline-offset-2 hover:underline" title={r.id}>
+                          <Link to={"/runs/" + r.id} className="mono-id inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline sm:min-h-0" title={r.id}>
                             {shortId(r.id, 12)}
                           </Link>
                         </td>

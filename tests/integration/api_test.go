@@ -656,7 +656,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 	alice, aliceSess := registerAPI(t, base, "alice@example.com", "supersecret1", "Alice Co")
 	orgID := uuid.MustParse(aliceSess.Organization.ID)
 
-	// --- health & misc endpoints ---
+	// Health and misc endpoints.
 	if r := newAPIClient(t, base).do(http.MethodGet, "/healthz", nil); r.Status != http.StatusOK {
 		t.Errorf("healthz: %s", r.String())
 	}
@@ -677,7 +677,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 		t.Errorf("method not allowed: %s", methodNotAllowed.String())
 	}
 
-	// --- workflow registration, validation, versions, tenant isolation ---
+	// Workflow registration, validation, versions and tenant isolation.
 	create := alice.do(http.MethodPost, "/api/v1/workflows", map[string]any{"definition": apiOrderYAML})
 	if create.Status != http.StatusCreated {
 		t.Fatalf("create workflow: %s", create.String())
@@ -737,7 +737,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 		t.Errorf("cross-tenant run create should be 404: %s", r.String())
 	}
 
-	// --- run creation with idempotency ---
+	// Run creation with idempotency.
 	runBody := map[string]any{"version": 1, "input": map[string]any{"order_id": "ord-api-1", "amount": 100.0, "email": "buyer@example.com"}}
 	runResp := alice.do(http.MethodPost, "/api/v1/workflows/"+wfID+"/runs", runBody, func(r *http.Request) { r.Header.Set("Idempotency-Key", "order-run-1") })
 	if runResp.Status != http.StatusCreated {
@@ -877,7 +877,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 		}
 	}
 
-	// --- SSE live stream: create a second run and follow it to stream.end ---
+	// SSE live stream: follow a second run to stream.end.
 	run2Body := map[string]any{"version": 2, "input": map[string]any{"order_id": "ord-api-2", "amount": 5.0, "email": "sse@example.com"}}
 	run2Resp := alice.do(http.MethodPost, "/api/v1/workflows/"+wfID+"/runs", run2Body, func(r *http.Request) { r.Header.Set("Idempotency-Key", "order-run-2") })
 	if run2Resp.Status != http.StatusCreated {
@@ -916,7 +916,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 		t.Errorf("cross-tenant stream: %s", r.String())
 	}
 
-	// --- cancel via API ---
+	// Cancel via API.
 	cancelYAML := "name: api-cancel\nversion: 1\ntimeout: 60s\ntasks:\n  slow:\n    type: core.delay\n    timeout: 45s\n    input: {duration_ms: 30000}\n"
 	cw := alice.do(http.MethodPost, "/api/v1/workflows", map[string]any{"definition": cancelYAML})
 	if cw.Status != http.StatusCreated {
@@ -951,7 +951,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 		t.Errorf("retry cancelled run: %s", r.String())
 	}
 
-	// --- retry-run via API ---
+	// Retry-run via API.
 	retryYAML := "name: api-retry\nversion: 1\ntimeout: 40s\ntasks:\n  flaky:\n    type: core.flaky\n    timeout: 10s\n    input: {fail_times: 1}\n"
 	rw := alice.do(http.MethodPost, "/api/v1/workflows", map[string]any{"definition": retryYAML})
 	if rw.Status != http.StatusCreated {
@@ -982,7 +982,7 @@ func TestAPIWorkflowRunLifecycleWithWorkers(t *testing.T) {
 		t.Errorf("unexpected attempts after retry-run: %+v", td.Attempts)
 	}
 
-	// --- schedules CRUD ---
+	// Schedules CRUD.
 	schedBody := map[string]any{"workflow_id": retryWfID, "name": "yearly", "cron": "0 0 1 1 *", "timezone": "UTC", "input": map[string]any{}}
 	sc := alice.do(http.MethodPost, "/api/v1/schedules", schedBody)
 	if sc.Status != http.StatusCreated {

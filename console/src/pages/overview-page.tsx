@@ -7,11 +7,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useMe, useOverview } from "@/lib/queries";
 import { formatDateTime, formatPercent, formatTime, shortId, timeAgo } from "@/lib/utils";
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({ label, value, hint, emphasis = false }: { label: string; value: string; hint?: string; emphasis?: boolean }) {
   return (
-    <div className="rounded-lg border border-border bg-card px-4 py-3">
+    <div className={"rounded-lg border border-border bg-card " + (emphasis ? "border-l-4 border-l-primary px-5 py-4" : "px-4 py-3")}>
       <p className="label-caps">{label}</p>
-      <p className="tabular mt-1 text-2xl font-semibold leading-none">{value}</p>
+      <p className={"tabular mt-1 font-semibold leading-none " + (emphasis ? "text-3xl" : "text-2xl")}>{value}</p>
       {hint ? <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
@@ -43,31 +43,36 @@ export function OverviewPage() {
 
       {overview.data ? (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <Stat label="Active runs" value={String(overview.data.active_runs)} hint={overview.data.runs_24h + " runs in the last 24h"} />
-            <Stat label="Completed 24h" value={String(overview.data.completed_runs_24h)} hint={overview.data.failed_runs_24h + " failed or timed out"} />
-            <Stat label="Success rate 24h" value={formatPercent(overview.data.success_rate_24h)} hint="Completed / finished runs" />
-            <Stat
-              label="Workers online"
-              value={overview.data.workers.online + " / " + overview.data.workers.total}
-              hint={overview.data.workers.active_tasks + " active of " + overview.data.workers.capacity + " slots"}
-            />
-            <Stat
-              label="Queue ready"
-              value={String(overview.data.queue.ready_tasks)}
-              hint={
-                overview.data.queue.due_tasks +
-                " due now, " +
-                overview.data.queue.in_flight_tasks +
-                " in flight" +
-                (overview.data.queue.oldest_ready_age_seconds !== null ? ", oldest " + Math.round(overview.data.queue.oldest_ready_age_seconds) + "s" : "")
-              }
-            />
-            <Stat
-              label="Workflows"
-              value={String(overview.data.workflows_total)}
-              hint={overview.data.workflows_created_24h + " new, " + overview.data.schedules_enabled + " schedules enabled, " + overview.data.queue.pending_outbox + " outbox pending"}
-            />
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Stat emphasis label="Active runs" value={String(overview.data.active_runs)} hint={overview.data.runs_24h + " runs in the last 24h"} />
+              <Stat
+                emphasis
+                label="Workers online"
+                value={overview.data.workers.online + " / " + overview.data.workers.total}
+                hint={overview.data.workers.active_tasks + " active of " + overview.data.workers.capacity + " slots"}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Stat label="Completed 24h" value={String(overview.data.completed_runs_24h)} hint={overview.data.failed_runs_24h + " failed or timed out"} />
+              <Stat label="Success rate 24h" value={formatPercent(overview.data.success_rate_24h)} hint="Completed / finished runs" />
+              <Stat
+                label="Queue ready"
+                value={String(overview.data.queue.ready_tasks)}
+                hint={
+                  overview.data.queue.due_tasks +
+                  " due now, " +
+                  overview.data.queue.in_flight_tasks +
+                  " in flight" +
+                  (overview.data.queue.oldest_ready_age_seconds !== null ? ", oldest " + Math.round(overview.data.queue.oldest_ready_age_seconds) + "s" : "")
+                }
+              />
+              <Stat
+                label="Workflows"
+                value={String(overview.data.workflows_total)}
+                hint={overview.data.workflows_created_24h + " new, " + overview.data.schedules_enabled + " schedules enabled, " + overview.data.queue.pending_outbox + " outbox pending"}
+              />
+            </div>
           </div>
 
           <Card>
@@ -109,7 +114,11 @@ export function OverviewPage() {
                       {overview.data.recent_runs.map((r) => (
                         <tr key={r.id} className="border-b border-border/70 last:border-0">
                           <td className="py-2 pr-3">
-                            <Link to={"/runs/" + r.id} className="mono-id text-primary underline-offset-2 hover:underline" title={r.id}>
+                            <Link
+                              to={"/runs/" + r.id}
+                              className="mono-id inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline sm:min-h-0"
+                              title={r.id}
+                            >
                               {shortId(r.id)}
                             </Link>
                           </td>

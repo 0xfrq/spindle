@@ -33,7 +33,7 @@ export function EmptyState({ title, children, action }: { title: string; childre
 export function LoadingBlock({ label = "Loading" }: { label?: string }) {
   return (
     <div role="status" aria-live="polite" className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-6 text-sm text-muted-foreground">
-      <span className="size-2 animate-pulse rounded-full bg-muted-foreground" aria-hidden="true" />
+      <span className="size-2 rounded-full bg-muted-foreground" aria-hidden="true" />
       {label}...
     </div>
   );
@@ -43,7 +43,7 @@ export function SkeletonRows({ rows = 5 }: { rows?: number }) {
   return (
     <div className="space-y-2" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="h-10 animate-pulse rounded-md bg-muted" />
+        <div key={i} className="h-10 rounded-md bg-muted" />
       ))}
     </div>
   );

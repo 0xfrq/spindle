@@ -1,6 +1,5 @@
-// Fetch wrapper for the Spindle API. Authentication uses HttpOnly cookies set by
-// the API; unsafe requests carry the double-submit X-CSRF-Token header read from
-// the readable spindle_csrf cookie. On 401 the session is refreshed once.
+// Fetch wrapper: HttpOnly cookie auth, double-submit X-CSRF-Token for unsafe
+// requests, and one session refresh on 401.
 
 const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 

@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { SpindleMark } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -68,10 +67,9 @@ export function LoginPage() {
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-5xl items-center gap-2.5 px-4 py-4 sm:px-6">
-          <SpindleMark className="size-7 text-primary" />
+        <div className="mx-auto flex max-w-5xl items-baseline gap-2.5 px-4 py-4 sm:px-6">
           <span className="text-lg font-semibold tracking-tight">Spindle</span>
-          <span className="ml-1 text-sm text-muted-foreground">Workflow control plane</span>
+          <span className="text-sm text-muted-foreground">Workflow control plane</span>
         </div>
       </header>
 
@@ -90,21 +88,19 @@ export function LoginPage() {
         </section>
 
         <section className="rounded-lg border border-border bg-card p-5">
-          <div className="mb-4 flex gap-1 rounded-md bg-muted p-1" role="tablist" aria-label="Authentication mode">
+          <div className="mb-4 flex gap-1 rounded-md bg-muted p-1" role="group" aria-label="Authentication mode">
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "login"}
-              className={"min-h-11 flex-1 rounded px-3 text-sm font-medium sm:min-h-9 " + (mode === "login" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+              aria-pressed={mode === "login"}
+              className={"min-h-11 flex-1 rounded px-3 text-sm font-medium sm:min-h-9 " + (mode === "login" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground active:bg-background")}
               onClick={() => switchMode("login")}
             >
               Sign in
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "register"}
-              className={"min-h-11 flex-1 rounded px-3 text-sm font-medium sm:min-h-9 " + (mode === "register" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}
+              aria-pressed={mode === "register"}
+              className={"min-h-11 flex-1 rounded px-3 text-sm font-medium sm:min-h-9 " + (mode === "register" ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground active:bg-background")}
               onClick={() => switchMode("register")}
             >
               Create account
@@ -165,6 +161,9 @@ export function LoginPage() {
           )}
         </section>
       </main>
+      <footer className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground sm:px-6">
+        Draft without direction. ENERGY 1 / RHYTHM 1 / MOTION 1.
+      </footer>
     </div>
   );
 }

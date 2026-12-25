@@ -18,9 +18,8 @@ type LimitResult struct {
 	Limit      int
 }
 
-// Limiter binds a FixedWindowLimiter to one bucket name and budget. Redis is
-// allowed to fail: when it is unavailable checks fail open so the control plane
-// keeps serving reads and writes, while a metric records the degradation.
+// Limiter binds a FixedWindowLimiter to one bucket; on Redis failure checks fail
+// open and a metric records the degradation.
 type Limiter struct {
 	fw     *FixedWindowLimiter
 	bucket string
@@ -63,9 +62,8 @@ func (l *Limiter) limitOrDefault() int {
 	return l.limit
 }
 
-// Cache is a small JSON metadata cache used for workflow versions. Values are
-// advisory only: a miss or an unavailable Redis simply falls through to
-// PostgreSQL.
+// Cache is an advisory JSON metadata cache for workflow versions; misses and
+// Redis errors fall through to PostgreSQL.
 type Cache struct {
 	client *redis.Client
 	prefix string

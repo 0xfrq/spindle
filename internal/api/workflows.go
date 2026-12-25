@@ -42,9 +42,8 @@ func queryInt(r *http.Request, name string, def, min, max int) (int, error) {
 	return n, nil
 }
 
-// readDefinitionBody extracts the workflow YAML/JSON from a request. Clients
-// may POST raw YAML (Content-Type application/yaml or text/yaml), raw JSON, or
-// a JSON envelope {"definition": "<yaml>" | {...}}.
+// readDefinitionBody accepts raw YAML, raw JSON or a JSON envelope carrying a
+// definition string or object.
 func (s *Server) readDefinitionBody(r *http.Request) ([]byte, error) {
 	if r.Body == nil {
 		return nil, badRequest("request body is required")

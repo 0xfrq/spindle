@@ -1,7 +1,5 @@
-// Command spindle-worker runs a distributed worker: it registers with the
-// control plane over gRPC, consumes task dispatches from its durable JetStream
-// consumer, executes registered handlers with bounded concurrency and reports
-// results under lease fencing.
+// Command spindle-worker registers over gRPC, consumes JetStream dispatches and
+// executes handlers with bounded concurrency, reporting results under lease fencing.
 package main
 
 import (

@@ -1,7 +1,6 @@
 import type { SVGProps } from "react";
 
-// Hand-written inline icons. Spindle uses a small, purposeful set instead of a
-// UI icon font: a spindle whorl mark plus chevrons, close, check and copy.
+// Hand-written inline icons: chevrons, close, check, copy, menu and refresh.
 
 type IconProps = SVGProps<SVGSVGElement>;
 
@@ -17,14 +16,6 @@ const base = (props: IconProps): IconProps => ({
   "aria-hidden": true,
   ...props,
 });
-
-export const SpindleMark = ({ className, ...props }: IconProps) => (
-  <svg viewBox="0 0 24 24" width={24} height={24} fill="none" aria-hidden="true" className={className} {...props}>
-    <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="2" />
-    <path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.2" opacity="0.55" />
-    <circle cx="12" cy="12" r="2.4" fill="currentColor" />
-  </svg>
-);
 
 export const ChevronDown = (props: IconProps) => (
   <svg {...base(props)}>

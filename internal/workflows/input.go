@@ -12,9 +12,8 @@ import (
 // maxRunInputDepth bounds nesting so hostile inputs cannot exhaust the stack.
 const maxRunInputDepth = 20
 
-// ValidateAndPrepareRunInput checks the run input against the declared
-// parameters, injects parameter defaults, enforces the size limit and returns
-// compacted JSON. The result is always a JSON object.
+// ValidateAndPrepareRunInput checks input against declared parameters, applies
+// defaults, enforces the size limit and returns a compacted JSON object.
 func ValidateAndPrepareRunInput(def *Definition, raw json.RawMessage, maxBytes int) (json.RawMessage, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		raw = json.RawMessage(`{}`)
@@ -121,12 +120,8 @@ func checkDecodedType(v any, typ string) error {
 	return nil
 }
 
-// parseRef parses a "$ref" expression into its path segments. Supported forms:
-//
-//	input                     (the whole run input)
-//	input.<field>[.<field>...]
-//	tasks.<task_key>.output   (the whole output of an ancestor task)
-//	tasks.<task_key>.output.<field>[.<field>...]
+// parseRef splits "$ref" into path segments: input, input.<field>..., tasks.<key>.output
+// or tasks.<key>.output.<field>... for any transitive ancestor task.
 func parseRef(ref string) ([]string, error) {
 	if ref == "" || len(ref) > 512 {
 		return nil, errors.New("$ref must be a non-empty string of at most 512 characters")
@@ -237,9 +232,8 @@ type EvalContext struct {
 	Tasks map[string]json.RawMessage // completed dependency outputs
 }
 
-// ResolveInput evaluates a task input mapping. An absent mapping (or null)
-// passes the whole run input to the task. Objects of the form {"$ref": "..."}
-// are replaced by the referenced value, preserving its JSON type.
+// ResolveInput evaluates a task input mapping: absent or null passes the whole run
+// input, and {"$ref": "..."} objects are replaced by the referenced value.
 func ResolveInput(template json.RawMessage, ctx EvalContext) (json.RawMessage, error) {
 	inputVal, err := decodeAny(defaultRaw(ctx.Input, `{}`))
 	if err != nil {

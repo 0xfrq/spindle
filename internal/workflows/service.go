@@ -316,9 +316,8 @@ func (s *Service) GetVersion(ctx context.Context, orgID, workflowID uuid.UUID, v
 	return v, nil
 }
 
-// GetVersionByID loads a version by its primary key for trusted internal
-// components (scheduler, execution engine). Organization scoping is the
-// caller's responsibility for API-facing paths.
+// GetVersionByID loads a version by primary key for trusted internal components;
+// callers handle organization scoping on API-facing paths.
 func (s *Service) GetVersionByID(ctx context.Context, versionID uuid.UUID) (*Version, error) {
 	row := s.pool.QueryRow(ctx, versionSelect+` WHERE v.id=$1`, versionID)
 	v, err := scanVersion(row)

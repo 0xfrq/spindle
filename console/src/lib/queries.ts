@@ -39,8 +39,6 @@ export const qk = {
 
 const isTerminal = (status: string) => ["COMPLETED", "FAILED", "CANCELLED", "TIMED_OUT"].includes(status);
 
-// ---------- auth ----------
-
 export function useMe() {
   return useQuery({
     queryKey: qk.me,
@@ -74,6 +72,7 @@ export function useLogout() {
     mutationFn: () => api.post<void>("/api/v1/auth/logout"),
     onSettled: () => {
       qc.clear();
+      window.location.assign("/");
     },
   });
 }
@@ -95,8 +94,6 @@ export function useCreateOrganization() {
   });
 }
 
-// ---------- overview & metrics ----------
-
 export function useOverview() {
   return useQuery({
     queryKey: qk.overview,
@@ -113,8 +110,6 @@ export function useMetrics(hours: number) {
     refetchInterval: 15000,
   });
 }
-
-// ---------- workflows ----------
 
 export function useWorkflows(limit = 50, cursor = "") {
   const qs = new URLSearchParams({ limit: String(limit) });
@@ -171,8 +166,6 @@ export function useAddVersion(workflowId: string | undefined) {
     },
   });
 }
-
-// ---------- runs ----------
 
 export interface RunsParams {
   workflowId?: string;
@@ -257,8 +250,6 @@ export function useRetryRun(id: string) {
   });
 }
 
-// ---------- workers ----------
-
 export function useWorkers() {
   return useQuery({
     queryKey: qk.workers,
@@ -284,8 +275,6 @@ export function useWorkerAttempts(id: string | undefined) {
     refetchInterval: 5000,
   });
 }
-
-// ---------- schedules ----------
 
 export function useSchedules() {
   return useQuery({
@@ -327,8 +316,6 @@ export function useDeleteSchedule() {
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.schedules }),
   });
 }
-
-// ---------- audit ----------
 
 export function useAuditLogs(enabled: boolean) {
   return useQuery({

@@ -26,9 +26,8 @@ type S3 struct {
 	metrics *observability.Metrics
 }
 
-// NewS3 builds an S3 client. A custom Endpoint enables MinIO or other
-// S3-compatible servers; static credentials are optional (the default AWS
-// credential chain is used when they are absent).
+// NewS3 builds an S3 client; a custom Endpoint enables MinIO or compatible
+// servers, and absent static credentials fall back to the default AWS chain.
 func NewS3(ctx context.Context, cfg config.S3Config, m *observability.Metrics) (*S3, error) {
 	if cfg.Bucket == "" {
 		return nil, errors.New("S3 bucket is required")

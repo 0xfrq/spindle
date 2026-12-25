@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Menu, SpindleMark, X } from "@/components/icons";
+import { Menu, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLogout, useSwitchOrg } from "@/lib/queries";
@@ -31,6 +31,8 @@ export function AppShell({ me }: { me: Me }) {
   const logout = useLogout();
   const switchOrg = useSwitchOrg();
   const [actionError, setActionError] = useState<string | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -38,11 +40,40 @@ export function AppShell({ me }: { me: Me }) {
 
   useEffect(() => {
     if (!mobileOpen) return;
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const drawer = drawerRef.current;
+    const focusables = () =>
+      drawer
+        ? Array.from(
+            drawer.querySelectorAll<HTMLElement>(
+              'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => el.getClientRects().length > 0)
+        : [];
+    focusables()[0]?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+      if (e.key === "Escape") {
+        setMobileOpen(false);
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previouslyFocused && document.contains(previouslyFocused)) previouslyFocused.focus();
+    };
   }, [mobileOpen]);
 
   const isAdmin = me.role === "owner" || me.role === "admin";
@@ -59,18 +90,12 @@ export function AppShell({ me }: { me: Me }) {
 
   const onLogout = () => {
     setActionError(null);
-    logout.mutate(undefined, {
-      onError: () => {
-        // Cookies may already be gone; reload to the login screen regardless.
-        window.location.assign("/");
-      },
-    });
+    logout.mutate();
   };
 
   const sidebar = (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2.5 px-5 pb-4 pt-5">
-        <SpindleMark className="size-7 shrink-0 text-primary" />
         <div>
           <p className="text-base font-semibold leading-none tracking-tight">Spindle</p>
           <p className="mt-1 text-[11px] text-muted-foreground">Workflow control plane</p>
@@ -143,14 +168,29 @@ export function AppShell({ me }: { me: Me }) {
 
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden">
-          <button type="button" aria-label="Close navigation overlay" className="absolute inset-0 bg-ink/45" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-border bg-card">{sidebar}</aside>
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label="Close navigation overlay"
+            className="absolute inset-0 bg-ink/45"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div
+            ref={drawerRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            className="absolute inset-y-0 left-0 w-72 max-w-[85vw] border-r border-border bg-card"
+          >
+            {sidebar}
+          </div>
         </div>
       ) : null}
 
-      <div className="lg:pl-60">
+      <div className="flex min-h-dvh flex-col lg:pl-60">
         <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border bg-background/95 px-4 py-2.5 lg:hidden">
           <button
+            ref={triggerRef}
             type="button"
             className="inline-flex size-11 items-center justify-center rounded-md border border-border bg-card text-foreground"
             aria-label="Open navigation"
@@ -159,14 +199,14 @@ export function AppShell({ me }: { me: Me }) {
           >
             <Menu aria-hidden="true" />
           </button>
-          <span className="flex items-center gap-2 text-sm font-semibold">
-            <SpindleMark className="size-5 text-primary" />
-            Spindle
-          </span>
+          <span className="text-base font-semibold tracking-tight">Spindle</span>
         </header>
-        <main className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
           <Outlet />
         </main>
+        <footer className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground sm:px-6 lg:px-8">
+          Draft without direction. ENERGY 1 / RHYTHM 1 / MOTION 1.
+        </footer>
       </div>
     </div>
   );

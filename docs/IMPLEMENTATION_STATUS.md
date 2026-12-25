@@ -74,14 +74,14 @@ against real infrastructure; **NOT IMPLEMENTED** = absent or deliberately deferr
 | Redis-backed scheduler or locks | NOT IMPLEMENTED (by design) | All coordination is in PostgreSQL |
 | Built-in data retention / cleanup job | NOT IMPLEMENTED | Suggested SQL is in `docs/operations.md`; object-store garbage collection is manual |
 | Live log streaming during execution | NOT IMPLEMENTED | Handler logs are captured per attempt and visible after the result is recorded |
-| Dark theme, favicon, organization creation dialog in the console | NOT IMPLEMENTED | Console is a light-theme draft; see `docs/console.md` |
+| Dark theme, organization creation dialog in the console | NOT IMPLEMENTED | Console is a light-theme draft with an inline SVG "S" favicon; see `docs/console.md` |
 | Committed frontend automated tests | NOT IMPLEMENTED | Console has strict type checking and a production build; a browser click-through was run from a gitignored local script |
 | Custom handler plugin loading | NOT IMPLEMENTED (by design) | Handlers are compiled into a worker binary; the shipped `spindle-worker` registers demo handlers only |
 | NATS authentication/TLS in shipped examples | NOT IMPLEMENTED | Examples run plaintext NATS on a private network; configure `SPINDLE_NATS_URL` accordingly |
 | Kubernetes manifests for Prometheus/Grafana | NOT IMPLEMENTED | Compose includes Prometheus and Grafana; Kubernetes manifests cover Spindle and optional dev data services only |
 | S3/MinIO bootstrapping bucket in Kubernetes manifests | NOT IMPLEMENTED | Compose creates the bucket with `minio-init`; Kubernetes users must create it |
 | Multi-region / HA NATS and PostgreSQL | NOT IMPLEMENTED | Deployment examples assume external managed or clustered services |
-| `antislop` interactive design mode | UNRESOLVED | The console is explicitly labelled "draft without direction"; the delivery gate was not independently re-audited |
+| `antislop` design direction | UNRESOLVED | The console shows "draft without direction" in its footer and on the login screen; console, copy and comment findings from a 2026-12-25 anti-slop audit were fixed and re-verified |
 
 ## Verification log (this environment)
 
@@ -117,7 +117,23 @@ unavailable; local gcc unable to build 64-bit code.
   events tab containing `workflow.completed`, UI cancel to CANCELLED, runs list, worker detail, schedule
   create/pause/delete, metrics page with 9 chart surfaces, audit log, mobile viewport checks (horizontal
   overflow 0 px on `/`, `/workflows`, `/runs`, `/metrics`), mobile nav and sign out. Console errors
-  recorded: one 401 from the logged-out `/auth/me` probe and one 404 (favicon).
+  recorded: two 401s from the logged-out `/auth/me` probes (initial load and after sign-out reload); no
+  other console errors and no 404.
+- 2026-12-25 anti-slop console and copy fixes: `gofmt -l cmd internal pkg tests migrations` printed
+  nothing; `go vet ./...` and `go build ./...` exited 0; `go test -count=1
+  ./...` exited 0 (`tests/integration` ok, 66.7s; all unit packages ok); `cd console && npm run build`
+  exited 0 (strict TypeScript + Vite, chunk size warning only); markdown link check found 0 missing
+  links across 16 files; the local grep scan found 0 comment banners, 0 comment blocks over two lines and
+  0 TODOs. A second scripted Chrome pass against the rebuilt console verified: draft-without-direction
+  footer on login and app pages; login mode switch as `role="group"` with `aria-pressed` and no
+  `role="tab"`; inline SVG favicon present; input border 3.32:1 against its background and placeholder
+  CSS rule using full `muted-foreground` (computed token contrast 7.31:1 on paper, 7.63:1 on card);
+  versions tab loading state, simulated 500 error state with Try again, and recovery; DAG nodes are
+  `<button aria-pressed>` elements and Enter/Space select and update the inspector; highlighted select
+  option has a 2px ring and secondary fill; mobile overflow 0 px on `/`, `/workflows`, `/runs`,
+  `/metrics` with 44px table link heights; mobile drawer opens as a labelled modal dialog, keeps focus
+  inside over 14 Tab presses, closes on Escape and restores focus to the trigger; fast runs show
+  `workflow.completed` in the events tab; sign-out returns to the login screen.
 - `go test -race` could not be compiled locally (`runtime/cgo`: `cc1.exe: sorry, unimplemented: 64-bit
   mode not compiled in`). Not run.
 

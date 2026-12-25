@@ -2,13 +2,14 @@
 
 ## Topologies
 
-- **Development**: one API, one scheduler, one worker, local PostgreSQL/NATS/Redis/FS storage.
-- **Production baseline**: 2+ API replicas behind a load balancer (SSE requires proxy buffering off and
-  long read timeouts), 2+ scheduler replicas (safe: all coordination is in PostgreSQL), N workers sized
-  by handler concurrency and task-type mix, managed PostgreSQL 16, 3-node NATS JetStream cluster, Redis
-  for rate limiting, S3-compatible object storage. The API runs schema migrations at startup
-  (`postgres.Migrate` is idempotent); with many replicas applying the same migration concurrently the
-  advisory lock in the migration runner serializes them.
+Development runs one API, one scheduler, one worker, and local PostgreSQL/NATS/Redis/FS storage.
+
+The production baseline uses 2+ API replicas behind a load balancer (SSE requires proxy buffering off
+and long read timeouts), 2+ scheduler replicas (safe because all coordination is in PostgreSQL), and N
+workers sized by handler concurrency and task-type mix, backed by managed PostgreSQL 16, a 3-node NATS
+JetStream cluster, Redis for rate limiting and S3-compatible object storage. The API runs schema
+migrations at startup (`postgres.Migrate` is idempotent); with many replicas applying the same migration
+concurrently the advisory lock in the migration runner serializes them.
 
 ## Health endpoints
 
@@ -37,39 +38,47 @@ with a running Prometheus/Grafana in the development environment.
 
 ## Scaling and tuning
 
-- **Workers**: adjust `SPINDLE_WORKER_CONCURRENCY`, `SPINDLE_WORKER_TASK_TYPES` (comma list to restrict a
-  worker to some task types) and `SPINDLE_NATS_MAX_ACK_PENDING`. A worker's JetStream consumer is named
-  `w_<worker_id>`; after a permanent crash its consumer is garbage collected after
-  `SPINDLE_WORKER_CONSUMER_INACTIVE_TTL` / NATS inactive threshold.
-- **Leases**: `SPINDLE_LEASE_TTL` (default 15s) and `SPINDLE_LEASE_HEARTBEAT_INTERVAL` (default 3s, must
-  be at most half the TTL). Shorter leases recover crashed workers faster but increase heartbeat load.
-- **Scheduler**: `SPINDLE_SCHEDULER_POLL_INTERVAL` (run promotion + dispatch),
-  `SPINDLE_RECONCILE_INTERVAL` (lease/deadline/cancel reconciliation),
-  `SPINDLE_SCHEDULE_INTERVAL` (cron), `SPINDLE_OUTBOX_POLL_INTERVAL`, batch sizes.
-- **Concurrency limits**: `organizations.max_concurrent_tasks` and
-  `workflow_definitions.concurrency.max_running` (definition `concurrency.max_running`, default
-  `SPINDLE_DEFAULT_WORKFLOW_CONCURRENCY`). Tasks blocked by a limit stay READY and are retried.
-- **Payload offload**: `SPINDLE_PAYLOAD_THRESHOLD_BYTES`; choose `fs` for single-host setups or `s3`
-  with `SPINDLE_S3_*` settings for shared object storage.
+Worker concurrency is controlled by `SPINDLE_WORKER_CONCURRENCY`, `SPINDLE_WORKER_TASK_TYPES` (a comma
+list that restricts a worker to some task types) and `SPINDLE_NATS_MAX_ACK_PENDING`. A worker's JetStream
+consumer is named `w_<worker_id>`; after a permanent crash its consumer is garbage collected after
+`SPINDLE_WORKER_CONSUMER_INACTIVE_TTL` / the NATS inactive threshold.
+
+Lease timings use `SPINDLE_LEASE_TTL` (default 15s) and `SPINDLE_LEASE_HEARTBEAT_INTERVAL` (default 3s,
+at most half the TTL). Shorter leases recover crashed workers faster but increase heartbeat load.
+
+Scheduler intervals use `SPINDLE_SCHEDULER_POLL_INTERVAL` for run promotion and dispatch,
+`SPINDLE_RECONCILE_INTERVAL` for lease/deadline/cancel reconciliation, `SPINDLE_SCHEDULE_INTERVAL` for
+cron, `SPINDLE_OUTBOX_POLL_INTERVAL`, and the loop batch sizes.
+
+Concurrency limits come from `organizations.max_concurrent_tasks` and
+`workflow_definitions.concurrency.max_running` (definition `concurrency.max_running`, default
+`SPINDLE_DEFAULT_WORKFLOW_CONCURRENCY`). Tasks blocked by a limit stay READY and are retried.
+
+Payload offload is controlled by `SPINDLE_PAYLOAD_THRESHOLD_BYTES`. Choose `fs` for single-host setups or
+`s3` with `SPINDLE_S3_*` settings for shared object storage.
 
 ## Failure behavior
 
-- **Worker process crashes**: lease heartbeats stop, the reconciler expires the attempt
-  (`LEASE_EXPIRED`), the retry policy decides whether to re-queue, and the next dispatch is picked up by
-  any online worker with that task type. Verified locally by killing a worker mid-task (the run completed
-  on attempt 2 after the replacement worker registered). In-flight handlers must tolerate re-execution
-  and use `TaskContext.IdempotencyKey`.
-- **NATS outage**: PostgreSQL keeps accepting runs and outbox rows accumulate
-  (`spindle_outbox_pending_events`, `readyz` fails). API writes still succeed because the API only
-  commits to the outbox; workers reconnect; the outbox loop publishes once NATS returns.
-- **Redis outage**: API rate limiting fails open and increments `spindle_redis_failures_total`; the
-  metadata cache falls through to PostgreSQL.
-- **API outage**: workers' heartbeats and result submissions fail; running handlers continue until their
-  deadline. Results are retried locally and, if still unconfirmed, the JetStream message is redelivered.
-  After the lease expires the reconciler re-dispatches; stale results from the old attempt are rejected
-  by fencing.
-- **Scheduler outage**: no new tasks are dispatched or schedules fired until a scheduler replica
-  returns; committed state is unaffected.
+When a worker process crashes, lease heartbeats stop, the reconciler expires the attempt (`LEASE_EXPIRED`),
+the retry policy decides whether to re-queue, and the next dispatch is picked up by any online worker
+with that task type. This was verified locally by killing a worker mid-task (the run completed on
+attempt 2 after a replacement worker registered). In-flight handlers must tolerate re-execution and use
+`TaskContext.IdempotencyKey`.
+
+During a NATS outage, PostgreSQL keeps accepting runs and outbox rows accumulate
+(`spindle_outbox_pending_events`, `readyz` fails). API writes still succeed because the API only commits
+to the outbox; workers reconnect and the outbox loop publishes once NATS returns.
+
+During a Redis outage, API rate limiting fails open and increments `spindle_redis_failures_total`; the
+metadata cache falls through to PostgreSQL.
+
+During an API outage, workers' heartbeats and result submissions fail while running handlers continue
+until their deadline. Results are retried locally and, if still unconfirmed, the JetStream message is
+redelivered. After the lease expires the reconciler re-dispatches; stale results from the old attempt
+are rejected by fencing.
+
+During a scheduler outage, no new tasks are dispatched or schedules fired until a scheduler replica
+returns; committed state is unaffected.
 
 ## Backup and disaster recovery
 

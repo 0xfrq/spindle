@@ -176,7 +176,7 @@ function RunDetailView({ rd }: { rd: RunDetail }) {
   return (
     <>
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <div className="rounded-lg border border-border bg-card px-4 py-3">
+        <div className="rounded-lg border border-border border-l-4 border-l-primary bg-card px-4 py-3">
           <p className="label-caps">Status</p>
           <div className="mt-1.5">
             <StatusBadge status={rd.run.status} />
@@ -368,10 +368,8 @@ export function RunDetailPage() {
   const eventsRef = useRef(0);
   eventsRef.current = eventsQuery.data?.next_after ?? 0;
 
-  // Live updates: while the run is not terminal, follow the SSE stream. Each
-  // event is appended to the events cache (deduplicated by id) and triggers a
-  // refetch of the run and, for task completion events, captured logs. The run
-  // query also polls as a fallback when the stream cannot connect.
+  // Follow the SSE stream while the run is live and refetch run/logs on events;
+  // polling remains the fallback when the stream cannot connect.
   useEffect(() => {
     if (!runId || terminal || !eventsLoaded) return;
     setStreamMode("live");
@@ -422,6 +420,13 @@ export function RunDetailPage() {
     };
   }, [runId, terminal, eventsLoaded, qc]);
 
+  // A fast run can turn terminal between SSE polls; refetch the final events and logs.
+  useEffect(() => {
+    if (!runId || !terminal) return;
+    void qc.invalidateQueries({ queryKey: qk.events(runId) });
+    void qc.invalidateQueries({ queryKey: qk.logs(runId) });
+  }, [runId, terminal, qc]);
+
   const refreshAll = () => {
     void runQuery.refetch();
     void eventsQuery.refetch();
@@ -470,7 +475,7 @@ export function RunDetailPage() {
   return (
     <div>
       <div className="mb-2">
-        <Link to="/runs" className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+        <Link to="/runs" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:min-h-0">
           Runs
         </Link>
         <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
@@ -482,7 +487,7 @@ export function RunDetailPage() {
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            <Link to={"/workflows/" + rd.workflow.id} className="underline-offset-4 hover:underline">
+            <Link to={"/workflows/" + rd.workflow.id} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline sm:min-h-0">
               {rd.run.workflow_name}
             </Link>{" "}
             <span className="text-base font-normal text-muted-foreground">v{rd.run.workflow_version}</span>

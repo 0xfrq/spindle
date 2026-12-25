@@ -13,10 +13,8 @@ import (
 	"github.com/spindle-workflow/spindle/internal/workflows"
 )
 
-// CreateRun validates the run input, resolves the requested workflow version
-// and durably inserts a PENDING run with all task runs BLOCKED in its own
-// transaction. No task executes in the caller's process: the scheduler
-// promotes and dispatches tasks afterwards.
+// CreateRun validates input and inserts a PENDING run with all tasks BLOCKED in its
+// own transaction; the scheduler promotes and dispatches work afterwards.
 func (e *Engine) CreateRun(ctx context.Context, p CreateRunParams) (*RunDetail, error) {
 	var runID uuid.UUID
 	err := e.WithTx(ctx, func(tx pgx.Tx) error {
@@ -33,9 +31,8 @@ func (e *Engine) CreateRun(ctx context.Context, p CreateRunParams) (*RunDetail, 
 	return e.GetRun(ctx, p.OrganizationID, runID)
 }
 
-// CreateRunInTx is CreateRun inside a caller-provided transaction. The
-// scheduler uses it to create scheduled runs and advance the schedule's
-// next_run_at atomically, so a schedule firing happens exactly once per slot.
+// CreateRunInTx is CreateRun inside a caller transaction, letting the scheduler create
+// a scheduled run and advance next_run_at atomically once per slot.
 func (e *Engine) CreateRunInTx(ctx context.Context, tx pgx.Tx, p CreateRunParams) (uuid.UUID, error) {
 	version, err := e.wf.GetVersion(ctx, p.OrganizationID, p.WorkflowID, p.Version)
 	if err != nil {

@@ -1,7 +1,5 @@
-// Command spindle-scheduler runs Spindle's durable scheduling loops: run
-// promotion, task dispatch into the transactional outbox, outbox publishing to
-// JetStream, lease/deadline/cancellation reconciliation and cron schedules.
-// Many replicas may run concurrently; all coordination happens in PostgreSQL.
+// Command spindle-scheduler runs promotion, dispatch, outbox publishing, reconciliation
+// and cron schedules; any number of replicas coordinate only in PostgreSQL.
 package main
 
 import (

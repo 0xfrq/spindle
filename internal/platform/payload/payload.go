@@ -1,7 +1,5 @@
-// Package payload implements the inline-vs-object decision for workflow
-// inputs, task inputs and task outputs. Payloads at or below the configured
-// threshold stay inline in PostgreSQL JSONB; larger payloads are written to
-// object storage and replaced by a checksummed reference.
+// Package payload keeps inputs and outputs inline in JSONB up to the configured
+// threshold and offloads larger payloads to object storage as checksummed references.
 package payload
 
 import (

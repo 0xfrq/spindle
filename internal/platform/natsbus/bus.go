@@ -1,7 +1,5 @@
-// Package natsbus wraps NATS JetStream. JetStream is the durable transport for
-// task dispatch and lifecycle events; it is never the source of truth for
-// execution state. Every message carries a stable message ID so duplicate
-// publication is de-duplicated by the broker and by attempt fencing.
+// Package natsbus wraps JetStream as durable transport for dispatches and events,
+// never as source of truth; stable message IDs deduplicate publication.
 package natsbus
 
 import (
@@ -119,11 +117,8 @@ func (b *Bus) TaskReadySubject(taskType string) string {
 	return b.prefix + ".tasks.ready." + taskType
 }
 
-// SubjectForType maps a canonical event type to a versioned subject:
-//
-//	workflow.started -> <prefix>.workflows.started
-//	task.completed   -> <prefix>.tasks.completed
-//	outbox.published -> <prefix>.events.outbox.published
+// SubjectForType maps workflow.* to <prefix>.workflows.*, task.* to <prefix>.tasks.*
+// and every other event to <prefix>.events.*.
 func (b *Bus) SubjectForType(eventType string) string {
 	switch {
 	case strings.HasPrefix(eventType, "workflow."):
@@ -191,10 +186,8 @@ func (b *Bus) WorkerConsumerName(workerID string) string {
 	return "w_" + workerID
 }
 
-// NewWorkerConsumer creates the per-worker durable pull consumer filtered to
-// the task types the worker supports. Every capable worker therefore receives
-// a copy of each dispatch; the authoritative lease accept in PostgreSQL picks
-// exactly one winner and all other deliveries are acknowledged and ignored.
+// NewWorkerConsumer creates the worker's durable pull consumer filtered to its task
+// types; dispatch fans out and the PostgreSQL lease accept picks one winner.
 func (b *Bus) NewWorkerConsumer(ctx context.Context, workerID string, taskTypes []string) (jetstream.Consumer, error) {
 	filters := make([]string, 0, len(taskTypes))
 	for _, t := range taskTypes {

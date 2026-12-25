@@ -1,7 +1,5 @@
-// Package execution implements Spindle's durable execution engine: workflow
-// runs, task runs, attempts, leases, retries, cancellation and completion.
-// Every state transition is a single PostgreSQL transaction that also writes
-// execution events and transactional outbox rows.
+// Package execution is Spindle's durable engine for runs, tasks, attempts, leases,
+// retries and cancellation; every transition commits events and outbox rows atomically.
 package execution
 
 import (
@@ -39,9 +37,8 @@ const (
 	TaskSkipped   = "SKIPPED"
 )
 
-// Task attempt states. CREATED is accepted by the schema for forward
-// compatibility, but attempts are persisted directly as LEASED because attempt
-// creation and lease reservation happen in one atomic transition.
+// CREATED is accepted by the schema for compatibility, but attempts are persisted
+// directly as LEASED because creation and lease reservation commit atomically.
 const (
 	AttemptCreated      = "CREATED"
 	AttemptLeased       = "LEASED"

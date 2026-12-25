@@ -1,7 +1,5 @@
-// Package testutil provisions isolated real-infrastructure environments for
-// Spindle's integration, concurrency, resilience and end-to-end tests: a fresh
-// PostgreSQL database with migrations applied, a uniquely prefixed NATS
-// JetStream namespace, a filesystem object store and a Redis client.
+// Package testutil provisions isolated real PostgreSQL, NATS JetStream, filesystem
+// object store and Redis environments for integration, resilience and end-to-end tests.
 package testutil
 
 import (
@@ -57,12 +55,8 @@ type Env struct {
 	StorageDir string
 }
 
-// NewEnv creates the isolated environment and registers cleanup with t.
-// Connections use SPINDLE_TEST_DATABASE_URL (admin connection, default
-// postgres://postgres@127.0.0.1:55432/postgres?sslmode=disable),
-// SPINDLE_TEST_NATS_URL (default nats://127.0.0.1:44222) and
-// SPINDLE_TEST_REDIS_URL (default redis://127.0.0.1:46379/0). The test is
-// skipped when PostgreSQL or NATS cannot be reached.
+// NewEnv provisions an isolated environment from SPINDLE_TEST_DATABASE_URL,
+// SPINDLE_TEST_NATS_URL and SPINDLE_TEST_REDIS_URL, skipping when PostgreSQL or NATS is unreachable.
 func NewEnv(t testing.TB, tune func(*config.Config)) *Env {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

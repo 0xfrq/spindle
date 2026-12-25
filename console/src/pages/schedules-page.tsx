@@ -200,7 +200,7 @@ export function SchedulesPage() {
                       <td className="px-4 py-2.5">
                         <p className="font-medium">{s.name || s.workflow_name}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
-                          <Link to={"/workflows/" + s.workflow_id} className="text-primary underline-offset-2 hover:underline">
+                          <Link to={"/workflows/" + s.workflow_id} className="inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline sm:min-h-0">
                             {s.workflow_name}
                           </Link>{" "}
                           v{s.workflow_version}
@@ -216,7 +216,7 @@ export function SchedulesPage() {
                       </td>
                       <td className="px-4 py-2.5 text-xs">
                         {s.last_workflow_run_id ? (
-                          <Link to={"/runs/" + s.last_workflow_run_id} className="mono-id text-primary underline-offset-2 hover:underline">
+                          <Link to={"/runs/" + s.last_workflow_run_id} className="mono-id inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline sm:min-h-0">
                             {shortId(s.last_workflow_run_id)}
                           </Link>
                         ) : (

@@ -1,6 +1,5 @@
-// Package workflows implements Spindle's workflow definition model: parsing
-// (YAML/JSON), normalization, validation, DAG analysis, input reference
-// evaluation and immutable persistence of workflow versions.
+// Package workflows parses, normalizes and validates workflow definitions, analyzes
+// DAGs, resolves input references and persists immutable versions.
 package workflows
 
 import (
@@ -92,9 +91,8 @@ func NewValidationError(issues ...Issue) *ValidationError {
 	return &ValidationError{Issues: issues}
 }
 
-// Definition is a complete, normalized workflow definition. After Normalize
-// it is immutable: the canonical JSON is stored once in workflow_versions and
-// executing runs never observe a mutated definition.
+// Definition is a normalized workflow definition; after Normalize it is immutable,
+// stored once in workflow_versions as canonical JSON.
 type Definition struct {
 	Name        string            `json:"name"`
 	Version     int               `json:"version"`
@@ -167,9 +165,8 @@ type Defaults struct {
 	TaskQueue           string
 }
 
-// Parse decodes a YAML or JSON workflow definition with strict unknown-field
-// rejection. YAML is converted to JSON first so both formats share one
-// validation path.
+// Parse decodes YAML or JSON with strict unknown-field rejection, converting YAML
+// to JSON first so both formats share one validation path.
 func Parse(data []byte) (*Definition, error) {
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {

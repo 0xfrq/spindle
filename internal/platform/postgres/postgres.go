@@ -1,6 +1,5 @@
-// Package postgres owns connection pooling and schema migrations. PostgreSQL is
-// Spindle's authoritative state store; every durable transition is a
-// parameterized SQL transaction executed through this pool.
+// Package postgres owns connection pooling and schema migrations; every durable
+// transition is a parameterized SQL transaction on Spindle's authoritative store.
 package postgres
 
 import (

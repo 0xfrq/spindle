@@ -18,10 +18,8 @@ import (
 	"github.com/spindle-workflow/spindle/internal/platform/observability"
 )
 
-// fakeS3 is a minimal path-style S3-compatible HTTP stub used to exercise the
-// AWS SDK v2 wiring without external infrastructure. It implements the three
-// operations the adapter uses (PutObject, GetObject, DeleteObject) and records
-// the request path, Authorization header, content type and object metadata.
+// fakeS3 is a path-style S3-compatible HTTP stub covering PutObject, GetObject and
+// DeleteObject, recording paths, Authorization headers, content type and metadata.
 type fakeS3 struct {
 	mu       sync.Mutex
 	bucket   string

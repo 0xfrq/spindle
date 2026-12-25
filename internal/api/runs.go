@@ -253,10 +253,8 @@ func writeSSE(w io.Writer, id int64, data []byte) error {
 	return err
 }
 
-// handleStreamRun streams durable execution events for a run using SSE. It
-// backfills from after/Last-Event-ID, tails new events, emits a stream.end
-// control event once the run is terminal and all events were flushed, and
-// closes cleanly when the client disconnects.
+// handleStreamRun streams run events over SSE, backfilling from after/Last-Event-ID and
+// ending with stream.end once the run is terminal and all events are flushed.
 func (s *Server) handleStreamRun(w http.ResponseWriter, r *http.Request) {
 	runID, err := pathUUID(r, "runID", "invalid_run_id")
 	if err != nil {

@@ -6,9 +6,8 @@ import (
 	"sort"
 )
 
-// TopologicalSort returns a deterministic topological order of task keys
-// (lexicographically smallest ready task first). It returns an error naming
-// the tasks involved when the graph contains a cycle or an unknown dependency.
+// TopologicalSort returns task keys in deterministic order (smallest ready key
+// first), naming involved tasks when the graph has a cycle or unknown dependency.
 func TopologicalSort(def *Definition) ([]string, error) {
 	indegree := make(map[string]int, len(def.Tasks))
 	dependents := make(map[string][]string, len(def.Tasks))

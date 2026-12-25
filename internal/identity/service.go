@@ -216,9 +216,8 @@ func (s *Service) Login(ctx context.Context, email, password string, orgID uuid.
 	return s.issueSession(ctx, userID, orgID, email, role)
 }
 
-// Refresh rotates a refresh token: the presented token is revoked, a new token
-// in the same family is issued, and the access token is renewed. Reuse of an
-// already revoked token revokes the entire family.
+// Refresh rotates a refresh token: the presented token is revoked and a new token
+// in the same family issued; reuse of a revoked token revokes the whole family.
 func (s *Service) Refresh(ctx context.Context, rawToken string) (*Session, error) {
 	if strings.TrimSpace(rawToken) == "" {
 		return nil, ErrInvalidRefresh
@@ -244,10 +243,8 @@ func (s *Service) Refresh(ctx context.Context, rawToken string) (*Session, error
 			return fmt.Errorf("load refresh token: %w", err)
 		}
 		if revokedAt != nil {
-			// A token that was rotated out (replaced_by is set) and is presented
-			// again signals theft: revoke every live token in this family. A
-			// token revoked without a successor (logout or an earlier family
-			// revocation) is simply invalid.
+			// A rotated-out token (replaced_by set) presented again signals theft and revokes
+			// the family; a token without a successor (logout) is simply invalid.
 			if replacedBy == nil {
 				return ErrInvalidRefresh
 			}

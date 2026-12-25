@@ -1,6 +1,5 @@
-// Package api implements Spindle's HTTP control-plane API: authentication,
-// tenant-scoped REST resources, SSE streaming, rate limiting, idempotency and
-// observability endpoints.
+// Package api serves the control plane: auth, tenant-scoped REST, SSE streaming,
+// rate limiting, idempotency and observability endpoints.
 package api
 
 import (
@@ -74,9 +73,8 @@ func invalidInput(msg string) *apiErr {
 	return &apiErr{status: http.StatusUnprocessableEntity, code: "validation_failed", message: msg}
 }
 
-// writeMappedError converts any error into the HTTP error envelope. Domain
-// errors get precise status codes; unexpected errors are logged with their
-// details and returned as a generic 500 so internals never leak.
+// writeMappedError maps domain errors to precise HTTP statuses and hides unexpected
+// errors behind a logged generic 500 so internals never leak.
 func (s *Server) writeMappedError(w http.ResponseWriter, r *http.Request, err error) {
 	var ae *apiErr
 	if errors.As(err, &ae) {

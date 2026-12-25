@@ -28,6 +28,7 @@ type TaskNodeData = {
   status?: string;
   meta?: string;
   highlight: boolean;
+  onSelect?: (key: string) => void;
 };
 
 type TaskFlowNode = Node<TaskNodeData, "task">;
@@ -44,19 +45,35 @@ function TaskNode({ data }: NodeProps<TaskFlowNode>) {
           : status === "CANCELLED" || status === "SKIPPED"
             ? "border-border"
             : "border-amber-600";
+  const body = (
+    <>
+      <span className="flex items-center justify-between gap-2">
+        <span className="truncate font-mono text-xs font-semibold">{data.taskKey}</span>
+        {status ? <StatusBadge status={status} /> : null}
+      </span>
+      <span className="mt-1 block truncate text-xs text-muted-foreground">{data.taskType}</span>
+      {data.meta ? <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{data.meta}</span> : null}
+    </>
+  );
   return (
     <div
       className={
-        "w-[210px] rounded-md border-2 bg-card px-3 py-2 text-left " + border + (data.highlight ? " ring-2 ring-ring ring-offset-1" : "")
+        "w-[210px] rounded-md border-2 bg-card " + border + (data.highlight ? " ring-2 ring-ring ring-offset-1" : "")
       }
     >
       <Handle type="target" position={Position.Left} className="!size-1.5 !border-0 !bg-muted-foreground" />
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate font-mono text-xs font-semibold">{data.taskKey}</span>
-        {status ? <StatusBadge status={status} /> : null}
-      </div>
-      <div className="mt-1 truncate text-xs text-muted-foreground">{data.taskType}</div>
-      {data.meta ? <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{data.meta}</div> : null}
+      {data.onSelect ? (
+        <button
+          type="button"
+          aria-pressed={data.highlight}
+          onClick={() => data.onSelect?.(data.taskKey)}
+          className="block w-full rounded-md px-3 py-2 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {body}
+        </button>
+      ) : (
+        <div className="block w-full px-3 py-2 text-left">{body}</div>
+      )}
       <Handle type="source" position={Position.Right} className="!size-1.5 !border-0 !bg-muted-foreground" />
     </div>
   );
@@ -111,7 +128,7 @@ export function DagView({
         id: t.key,
         type: "task",
         position: { x: d * 270, y },
-        data: { taskKey: t.key, taskType: t.type, status: t.status, meta: t.meta, highlight: selectedKey === t.key },
+        data: { taskKey: t.key, taskType: t.type, status: t.status, meta: t.meta, highlight: selectedKey === t.key, onSelect },
         draggable: false,
         connectable: false,
         selectable: false,
@@ -132,7 +149,7 @@ export function DagView({
       }
     }
     return { nodes: n, edges: e };
-  }, [tasks, selectedKey]);
+  }, [tasks, selectedKey, onSelect]);
 
   if (tasks.length === 0) {
     return <p className="text-sm text-muted-foreground">No tasks in this definition.</p>;
@@ -151,10 +168,10 @@ export function DagView({
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
+        nodesFocusable={false}
         panOnScroll
         zoomOnScroll={false}
         zoomOnPinch
-        onNodeClick={(_, node) => onSelect?.(node.id)}
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#d8d2c6" />

@@ -17,7 +17,7 @@ function WorkerDetail({ workerId }: { workerId: string }) {
   return (
     <div className="space-y-4">
       <div>
-        <Link to="/workers" className="text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+        <Link to="/workers" className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline sm:min-h-0">
           Workers
         </Link>
         <span className="mx-1.5 text-muted-foreground" aria-hidden="true">
@@ -112,7 +112,7 @@ function WorkerDetail({ workerId }: { workerId: string }) {
                         </td>
                         <td className="tabular py-2 pr-3 text-xs">{a.attempt_number}</td>
                         <td className="py-2 pr-3">
-                          <Link to={"/runs/" + a.workflow_run_id} className="mono-id text-primary underline-offset-2 hover:underline">
+                          <Link to={"/runs/" + a.workflow_run_id} className="mono-id inline-flex min-h-11 items-center text-primary underline-offset-2 hover:underline sm:min-h-0">
                             {shortId(a.workflow_run_id)}
                           </Link>
                         </td>
@@ -179,7 +179,7 @@ export function WorkersPage() {
                   {workers.data.items.map((w) => (
                     <tr key={w.id} className="border-b border-border/70 last:border-0 hover:bg-muted/40">
                       <td className="px-4 py-2.5">
-                        <Link to={"/workers/" + w.id} className="font-medium text-primary underline-offset-2 hover:underline">
+                        <Link to={"/workers/" + w.id} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-2 hover:underline sm:min-h-0">
                           {w.name}
                         </Link>
                         <p className="mono-id mt-0.5" title={w.id}>

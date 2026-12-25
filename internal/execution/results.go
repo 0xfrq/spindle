@@ -40,11 +40,8 @@ type ResultResponse struct {
 	NextRunAt       *time.Time `json:"next_run_at,omitempty"`
 }
 
-// ReportResult records the authoritative outcome of a task attempt with lease
-// fencing. Only the current active attempt, identified by its lease token and
-// worker assignment, may report. A result arriving after the attempt deadline
-// is converted into an authoritative timeout. Duplicate submissions of an
-// already recorded outcome are acknowledged idempotently.
+// ReportResult records an attempt outcome under lease fencing: only the active
+// attempt may report, late results become timeouts, and duplicates are idempotent.
 func (e *Engine) ReportResult(ctx context.Context, req ResultRequest) (*ResultResponse, error) {
 	if req.Outcome != OutcomeSucceeded && req.Outcome != OutcomeFailed {
 		return nil, fmt.Errorf("%w: outcome must be %s or %s", ErrInvalidResult, OutcomeSucceeded, OutcomeFailed)
@@ -227,10 +224,8 @@ func (e *Engine) ReportResult(ctx context.Context, req ResultRequest) (*ResultRe
 	return resp, nil
 }
 
-// releaseDependents decrements remaining_dependencies for direct dependents of
-// a completed task. The counter is guarded by remaining_dependencies > 0 so it
-// can never go negative, and duplicate completions are impossible because a
-// task run becomes COMPLETED exactly once.
+// releaseDependents decrements remaining_dependencies for direct dependents of a
+// completed task, guarded by > 0 because a task run completes exactly once.
 func (e *Engine) releaseDependents(ctx context.Context, tx pgx.Tx, def *workflows.Definition, run *runState, completed *taskState, now time.Time) error {
 	rows, err := tx.Query(ctx, `
 		UPDATE task_runs SET remaining_dependencies = remaining_dependencies - 1, updated_at = $3
@@ -304,10 +299,8 @@ type AcceptResponse struct {
 	LeaseExpiresAt  time.Time `json:"lease_expires_at"`
 }
 
-// AcceptTask transitions a LEASED attempt to RUNNING and assigns it to the
-// accepting worker. The first worker to win this transition executes the
-// attempt; other workers holding a copy of the dispatch message observe
-// ErrAttemptNotLeased / ErrStaleLease and drop their copy.
+// AcceptTask moves a LEASED attempt to RUNNING for the winning worker; other workers
+// holding the dispatch observe ErrAttemptNotLeased or ErrStaleLease and drop it.
 func (e *Engine) AcceptTask(ctx context.Context, req AcceptRequest) (*AcceptResponse, error) {
 	loc, err := locateAttempt(ctx, e.pool, req.AttemptID)
 	if err != nil {
@@ -427,11 +420,8 @@ type HeartbeatResult struct {
 	LeaseTTLSeconds int              `json:"lease_ttl_seconds"`
 }
 
-// Heartbeat updates worker liveness and renews the leases of its running
-// attempts. A lease is renewed only while both the attempt and its workflow
-// run are RUNNING and the attempt deadline has not passed. Any lease that
-// cannot be renewed is returned as a cancellation directive with a reason so
-// the worker stops executing it promptly.
+// Heartbeat records worker liveness and renews leases of running attempts; leases
+// that cannot be renewed return a cancellation directive so the worker stops promptly.
 func (e *Engine) Heartbeat(ctx context.Context, workerID uuid.UUID, leases []LeaseRef) (*HeartbeatResult, error) {
 	res := &HeartbeatResult{WorkerID: workerID, Cancel: []LeaseDirective{}}
 	err := e.WithTx(ctx, func(tx pgx.Tx) error {
@@ -556,9 +546,8 @@ type CancelNotification struct {
 	Reason        string
 }
 
-// PendingCancelNotifications claims and returns running attempts whose workflow
-// is CANCELLING and whose worker has not been notified yet. Concurrent API
-// replicas are safe because rows are claimed with FOR UPDATE SKIP LOCKED.
+// PendingCancelNotifications claims running attempts of CANCELLING runs whose worker
+// is not yet notified, using FOR UPDATE SKIP LOCKED so API replicas are safe.
 func (e *Engine) PendingCancelNotifications(ctx context.Context, limit int) ([]CancelNotification, error) {
 	if limit <= 0 {
 		limit = 100
@@ -761,9 +750,8 @@ func (e *Engine) FinalizeCancelling(ctx context.Context, limit int) (int, error)
 	return finalized, nil
 }
 
-// ExpireWorkflowDeadlines moves PENDING/RUNNING runs whose workflow timeout
-// elapsed into cancellation with reason timeout; finalization records them as
-// TIMED_OUT.
+// ExpireWorkflowDeadlines moves runs past their workflow timeout into cancellation
+// with reason timeout; finalization records them as TIMED_OUT.
 func (e *Engine) ExpireWorkflowDeadlines(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {
 		limit = 50
@@ -826,8 +814,7 @@ func (e *Engine) ExpireWorkflowDeadlines(ctx context.Context, limit int) (int, e
 	return expired, nil
 }
 
-// RepairTerminalRuns settles task runs left non-terminal on a terminal
-// workflow run. Transactions keep state consistent, so this is a defensive
+// RepairTerminalRuns settles non-terminal tasks on a terminal run as a defensive
 // safety net for states introduced by operator intervention or bugs.
 func (e *Engine) RepairTerminalRuns(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {

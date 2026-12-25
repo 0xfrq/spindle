@@ -281,10 +281,8 @@ func (e *Engine) DeleteSchedule(ctx context.Context, orgID, id uuid.UUID) error 
 	return nil
 }
 
-// ClaimDueSchedules triggers due schedules: for each due schedule, in one
-// transaction, it claims the schedule row, creates and starts a workflow run
-// (PENDING then immediately RUNNING with root tasks READY), advances
-// next_run_at and records the trigger. Returns the number of runs created.
+// ClaimDueSchedules starts each due schedule atomically: claim row, create and
+// start the run, advance next_run_at and record the trigger. Returns runs created.
 func (e *Engine) ClaimDueSchedules(ctx context.Context, limit int) (int, error) {
 	if limit <= 0 {
 		limit = 20

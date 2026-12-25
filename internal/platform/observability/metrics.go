@@ -8,11 +8,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 )
 
-// Metrics holds every Prometheus instrument used by Spindle. Each process
-// builds its own Metrics backed by a private registry so that tests can run
-// several instances side by side. Labels never contain workflow, task, run or
-// attempt identifiers; the only bounded identity labels are workflow names,
-// task types, HTTP routes and gRPC methods.
+// Metrics holds Spindle's Prometheus instruments on a private registry per process;
+// labels stay bounded to workflow names, task types, routes and methods, never IDs.
 type Metrics struct {
 	Registry *prometheus.Registry
 

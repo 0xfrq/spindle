@@ -1,6 +1,5 @@
-// Package redisc wraps Redis usage. Redis is deliberately limited to ephemeral
-// concerns: distributed API rate limiting, short-lived metadata caching and
-// optional presence hints. Authoritative workflow state never lives here.
+// Package redisc wraps Redis for ephemeral concerns only: rate limiting, metadata
+// caching and presence hints; authoritative workflow state never lives here.
 package redisc
 
 import (
@@ -41,9 +40,8 @@ type AllowResult struct {
 	RetryAfter time.Duration
 }
 
-// fixedWindowScript atomically increments the window counter and sets its
-// expiry on first use. Redis executes the script atomically, so concurrent API
-// replicas share one consistent counter.
+// fixedWindowScript atomically increments the window counter and sets its expiry
+// on first use so concurrent API replicas share one consistent counter.
 var fixedWindowScript = redis.NewScript(`
 local current = redis.call("INCR", KEYS[1])
 if current == 1 then
@@ -52,9 +50,8 @@ end
 return current
 `)
 
-// FixedWindowLimiter enforces a per-key request budget per fixed window using
-// an atomic Redis script. If Redis is unavailable or the limiter is disabled,
-// requests are allowed (fail-open) and the caller records the failure metric.
+// FixedWindowLimiter enforces a per-key budget per window atomically; when Redis
+// is unavailable or disabled requests are allowed and callers record the failure.
 type FixedWindowLimiter struct {
 	Client *redis.Client
 	Prefix string

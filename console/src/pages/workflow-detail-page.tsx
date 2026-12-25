@@ -227,7 +227,7 @@ export function WorkflowDetailPage() {
       />
 
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-lg border border-border bg-card px-4 py-3">
+        <div className="rounded-lg border border-border border-l-4 border-l-primary bg-card px-4 py-3">
           <p className="label-caps">Latest version</p>
           <p className="tabular mt-1 text-xl font-semibold">v{wf.latest_version}</p>
         </div>
@@ -252,9 +252,16 @@ export function WorkflowDetailPage() {
           <Label htmlFor="version-select" className="text-sm text-muted-foreground">
             Viewing version
           </Label>
-          <Select value={selectedVersion || undefined} onValueChange={(v) => { setSelectedVersion(v); setSelectedTask(""); }}>
+          <Select
+            value={selectedVersion || undefined}
+            onValueChange={(v) => {
+              setSelectedVersion(v);
+              setSelectedTask("");
+            }}
+            disabled={versions.isPending || versions.isError}
+          >
             <SelectTrigger id="version-select" className="w-48">
-              <SelectValue placeholder="Select version" />
+              <SelectValue placeholder={versions.isPending ? "Loading versions" : versions.isError ? "Versions unavailable" : "Select version"} />
             </SelectTrigger>
             <SelectContent>
               {(versions.data?.items ?? []).map((v) => (
@@ -274,7 +281,7 @@ export function WorkflowDetailPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="graph">Graph</TabsTrigger>
-          <TabsTrigger value="versions">Versions ({versions.data?.items.length ?? 0})</TabsTrigger>
+          <TabsTrigger value="versions">Versions{versions.data ? ` (${versions.data.items.length})` : ""}</TabsTrigger>
           <TabsTrigger value="definition">Definition</TabsTrigger>
         </TabsList>
 
@@ -339,6 +346,8 @@ export function WorkflowDetailPage() {
         </TabsContent>
 
         <TabsContent value="versions">
+          {versions.isPending ? <LoadingBlock label="Loading versions" /> : null}
+          {versions.isError ? <ErrorState error={versions.error} onRetry={() => versions.refetch()} /> : null}
           {versions.data && versions.data.items.length > 0 ? (
             <div className="overflow-hidden rounded-lg border border-border bg-card">
               <div className="overflow-x-auto">
@@ -382,19 +391,18 @@ export function WorkflowDetailPage() {
                 </table>
               </div>
             </div>
-          ) : (
-            <EmptyState title="No versions found" />
-          )}
+          ) : null}
+          {versions.data && versions.data.items.length === 0 ? <EmptyState title="No versions found" /> : null}
         </TabsContent>
 
         <TabsContent value="definition">
+          {version.isPending ? <LoadingBlock label="Loading definition" /> : null}
+          {version.isError ? <ErrorState error={version.error} onRetry={() => version.refetch()} /> : null}
           {version.data ? (
             <div className="space-y-4">
               <JsonBlock label={"Canonical definition (v" + version.data.version + ")"} value={version.data.definition} maxHeight="max-h-[560px]" />
             </div>
-          ) : (
-            <LoadingBlock label="Loading definition" />
-          )}
+          ) : null}
         </TabsContent>
       </Tabs>
 
@@ -403,9 +411,13 @@ export function WorkflowDetailPage() {
           <form onSubmit={onSubmitRun} className="space-y-4" noValidate>
             <div className="space-y-1.5">
               <Label htmlFor="run-version">Version</Label>
-              <Select value={runForm.watch("version")} onValueChange={(v) => runForm.setValue("version", v, { shouldValidate: true })}>
+              <Select
+                value={runForm.watch("version")}
+                onValueChange={(v) => runForm.setValue("version", v, { shouldValidate: true })}
+                disabled={versions.isPending || versions.isError}
+              >
                 <SelectTrigger id="run-version">
-                  <SelectValue placeholder="Select version" />
+                  <SelectValue placeholder={versions.isPending ? "Loading versions" : versions.isError ? "Versions unavailable" : "Select version"} />
                 </SelectTrigger>
                 <SelectContent>
                   {(versions.data?.items ?? []).map((v) => (
@@ -416,6 +428,8 @@ export function WorkflowDetailPage() {
                   ))}
                 </SelectContent>
               </Select>
+              {versions.isPending ? <p className="text-xs text-muted-foreground">Loading versions...</p> : null}
+              {versions.isError ? <p className="text-xs text-red-800">Could not load versions for this workflow.</p> : null}
             </div>
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">

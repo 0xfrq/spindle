@@ -1,6 +1,5 @@
-// Package sdk is the contract between Spindle and trusted Go task handlers.
-// Workers execute trusted code registered in-process; Spindle does not accept
-// arbitrary user-submitted executable code.
+// Package sdk is the contract with trusted Go task handlers registered in-process;
+// Spindle never accepts user-submitted executable code.
 package sdk
 
 import (
@@ -17,18 +16,8 @@ import (
 
 var taskTypePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}(\.[a-z0-9][a-z0-9_-]{0,31}){0,7}$`)
 
-// Handler executes one task attempt.
-//
-// input is the resolved JSON document produced by the task's input mapping.
-// The returned bytes must be valid JSON (use nil/json.RawMessage("null") for
-// no output). Returning an error fails the attempt; wrap it with Permanent or
-// Retryable to control whether Spindle retries it. Unknown (plain) errors are
-// treated as permanent by default: retry only transient or explicitly
-// retryable failures.
-//
-// Handlers can be invoked more than once for the same logical task (at-least-
-// once execution after lease expiry, timeouts or worker crashes). Externally
-// visible side effects must be made idempotent using tc.IdempotencyKey.
+// Handler executes one attempt with resolved JSON input and must return valid JSON;
+// wrap errors with Permanent or Retryable and keep side effects idempotent via tc.IdempotencyKey.
 type Handler interface {
 	Execute(ctx context.Context, tc *TaskContext, input []byte) ([]byte, error)
 }
@@ -82,10 +71,8 @@ func normalizeCode(code, fallback string) string {
 	return code
 }
 
-// Classify maps an arbitrary handler error to (code, message, retryable,
-// timedOut). Context deadline errors become retryable TASK_TIMEOUT failures;
-// context cancellation becomes permanent TASK_CANCELLED failures; unknown
-// errors are non-retryable TASK_FAILED failures.
+// Classify maps errors to (code, message, retryable, timedOut): deadline becomes
+// retryable timeout, cancellation permanent cancelled, unknown non-retryable failed.
 func Classify(err error, ctx context.Context) (code, message string, retryable, timedOut bool) {
 	if err == nil {
 		return "", "", false, false
@@ -194,10 +181,8 @@ type TaskContext struct {
 	WorkerID       string
 	OrganizationID string
 	Queue          string
-	// IdempotencyKey is stable across every retry and re-execution of this
-	// logical task: "<workflow_run_id>/<task_key>". Handlers MUST use it (or
-	// derive their own stable key from it) to make external side effects
-	// idempotent.
+	// IdempotencyKey is "<workflow_run_id>/<task_key>", stable across every retry;
+	// derive side-effect keys from it so re-executions stay idempotent.
 	IdempotencyKey string
 	// AttemptKey identifies this specific attempt:
 	// "<workflow_run_id>/<task_key>/<attempt_number>".
