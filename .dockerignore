@@ -1,0 +1,11 @@
+.git
+.github
+.tools
+.swarm
+.swarm/
+bin
+data
+console/node_modules
+console/dist
+*.log
+*.exe

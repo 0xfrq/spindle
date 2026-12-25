@@ -1,0 +1,32 @@
+name: failure-recovery
+version: 1
+description: A flaky task recovers through retries and feeds an idempotent side effect
+timeout: 10m
+parameters:
+  - name: fail_times
+    type: integer
+    default: 2
+  - name: target
+    type: string
+    default: notifications
+tasks:
+  flaky:
+    type: core.flaky
+    timeout: 30s
+    retry:
+      max_attempts: 5
+      initial_delay: 150ms
+      max_delay: 2s
+      multiplier: 2
+      jitter: true
+    input:
+      fail_times: {$ref: "input.fail_times"}
+      message: simulated downstream outage
+  notify:
+    type: core.side_effect
+    timeout: 30s
+    depends_on: [flaky]
+    input:
+      target: {$ref: "input.target"}
+      work_ms: 50
+      flaky_result: {$ref: "tasks.flaky.output"}

@@ -1,0 +1,27 @@
+# Build output
+/bin/
+/dist/
+*.exe
+*.test
+*.out
+
+# Dependencies / frontend build
+console/node_modules/
+console/dist/
+console/.vite/
+
+# Local runtime data
+/data/
+.env
+*.local
+
+# Test and tooling scratch
+coverage.*
+.DS_Store
+*.log
+
+# Harness metadata (not part of the project)
+.swarm/
+
+# Local tooling and helper scripts
+.tools/

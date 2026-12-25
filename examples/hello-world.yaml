@@ -1,0 +1,28 @@
+name: hello-world
+version: 1
+description: Minimal greeting workflow using echo and delay tasks
+timeout: 5m
+parameters:
+  - name: name
+    type: string
+    default: world
+tasks:
+  greet:
+    type: core.echo
+    timeout: 30s
+    input:
+      message: Hello
+      to: {$ref: "input.name"}
+  pause:
+    type: core.delay
+    timeout: 30s
+    depends_on: [greet]
+    input:
+      duration_ms: 300
+  echo:
+    type: core.echo
+    timeout: 30s
+    depends_on: [pause]
+    input:
+      greeting: {$ref: "tasks.greet.output"}
+      paused: {$ref: "tasks.pause.output"}

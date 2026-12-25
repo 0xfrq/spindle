@@ -1,0 +1,38 @@
+name: parallel-processing
+version: 1
+description: Run three shards in parallel and fan them in to a single result
+timeout: 10m
+parameters:
+  - name: batch
+    type: string
+    default: nightly
+tasks:
+  shard-a:
+    type: core.delay
+    timeout: 30s
+    input: {duration_ms: 400}
+  shard-b:
+    type: core.delay
+    timeout: 30s
+    input: {duration_ms: 700}
+  shard-c:
+    type: core.delay
+    timeout: 30s
+    input: {duration_ms: 550}
+  collect:
+    type: core.echo
+    timeout: 30s
+    depends_on: [shard-a, shard-b, shard-c]
+    input:
+      batch: {$ref: "input.batch"}
+      a: {$ref: "tasks.shard-a.output"}
+      b: {$ref: "tasks.shard-b.output"}
+      c: {$ref: "tasks.shard-c.output"}
+  publish:
+    type: core.side_effect
+    timeout: 30s
+    depends_on: [collect]
+    input:
+      target: publish-batch
+      work_ms: 50
+      summary: {$ref: "tasks.collect.output"}

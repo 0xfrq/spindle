@@ -1,0 +1,63 @@
+name: order-processing
+version: 1
+description: Validate payment, reserve inventory, generate an invoice and notify the customer
+timeout: 1h
+parameters:
+  - name: order_id
+    type: string
+    required: true
+  - name: amount
+    type: number
+    required: true
+  - name: email
+    type: string
+    required: true
+  - name: currency
+    type: string
+    default: USD
+tasks:
+  validate-payment:
+    type: payment.validate
+    timeout: 30s
+    retry:
+      max_attempts: 3
+      initial_delay: 300ms
+      max_delay: 5s
+      multiplier: 2
+      jitter: true
+    input:
+      order_id: {$ref: "input.order_id"}
+      amount: {$ref: "input.amount"}
+      currency: {$ref: "input.currency"}
+      customer_email: {$ref: "input.email"}
+  reserve-inventory:
+    type: inventory.reserve
+    timeout: 30s
+    retries: 2
+    depends_on: [validate-payment]
+    input:
+      order_id: {$ref: "input.order_id"}
+      items:
+        - sku: SKU-100
+          quantity: 2
+  generate-invoice:
+    type: invoice.generate
+    timeout: 30s
+    depends_on: [validate-payment]
+    input:
+      order_id: {$ref: "input.order_id"}
+      amount: {$ref: "input.amount"}
+      currency: {$ref: "input.currency"}
+      tax_rate: 0.1
+  send-confirmation:
+    type: notification.send
+    timeout: 20s
+    depends_on: [reserve-inventory, generate-invoice]
+    input:
+      channel: email
+      to: {$ref: "input.email"}
+      template: order-confirmed
+      data:
+        customer: {$ref: "input.email"}
+        invoice: {$ref: "tasks.generate-invoice.output"}
+        reservation: {$ref: "tasks.reserve-inventory.output"}
