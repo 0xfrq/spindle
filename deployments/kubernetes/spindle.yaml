@@ -1,0 +1,241 @@
+# Spindle control-plane workloads. These manifests assume PostgreSQL, NATS
+# JetStream, Redis and an S3-compatible store are reachable at the addresses in
+# spindle-config / spindle-secrets. Apply data-dev.yaml first on a fresh
+# cluster to run development-grade in-cluster dependencies.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spindle-api
+  namespace: spindle
+  labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: api }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: api }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: api }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: api
+          image: spindle:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/spindle-api"]
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: grpc, containerPort: 9090 }
+          envFrom:
+            - configMapRef: { name: spindle-config }
+            - secretRef: { name: spindle-secrets }
+          env:
+            - { name: SPINDLE_HTTP_ADDR, value: ":8080" }
+            - { name: SPINDLE_GRPC_ADDR, value: ":9090" }
+            - { name: SPINDLE_GRPC_TLS_CERT_FILE, value: "/etc/spindle/tls/server.crt" }
+            - { name: SPINDLE_GRPC_TLS_KEY_FILE, value: "/etc/spindle/tls/server.key" }
+          volumeMounts:
+            - { name: tls, mountPath: /etc/spindle/tls, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { cpu: "1", memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: tls
+          secret:
+            secretName: spindle-tls
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spindle-api
+  namespace: spindle
+  labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: api }
+spec:
+  selector: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: api }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+    - { name: grpc, port: 9090, targetPort: grpc }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spindle-scheduler
+  namespace: spindle
+  labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: scheduler }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: scheduler }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: scheduler }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: scheduler
+          image: spindle:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/spindle-scheduler"]
+          ports:
+            - { name: admin, containerPort: 8082 }
+          envFrom:
+            - configMapRef: { name: spindle-config }
+            - secretRef: { name: spindle-secrets }
+          env:
+            - { name: SPINDLE_SCHEDULER_HTTP_ADDR, value: ":8082" }
+          readinessProbe:
+            httpGet: { path: /readyz, port: admin }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: admin }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spindle-worker
+  namespace: spindle
+  labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: worker }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: worker }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: worker }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8083"
+        prometheus.io/path: "/metrics"
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: worker
+          image: spindle:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/usr/local/bin/spindle-worker"]
+          ports:
+            - { name: admin, containerPort: 8083 }
+          envFrom:
+            - configMapRef: { name: spindle-config }
+            - secretRef: { name: spindle-secrets }
+          env:
+            - { name: SPINDLE_WORKER_GRPC_ADDR, value: "spindle-api:9090" }
+            - { name: SPINDLE_WORKER_HTTP_ADDR, value: ":8083" }
+            - { name: SPINDLE_WORKER_NAME, valueFrom: { fieldRef: { fieldPath: metadata.name } } }
+            - { name: SPINDLE_WORKER_CONCURRENCY, value: "4" }
+            - { name: SPINDLE_DEMO_HANDLERS, value: "true" }
+            - { name: SPINDLE_GRPC_TLS_CA_FILE, value: "/etc/spindle/tls/ca.crt" }
+          volumeMounts:
+            - { name: tls, mountPath: /etc/spindle/tls, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /readyz, port: admin }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: admin }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: "1", memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: tls
+          secret:
+            secretName: spindle-tls
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spindle-console
+  namespace: spindle
+  labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: console }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: console }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: console }
+    spec:
+      containers:
+        - name: console
+          image: spindle-console:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: http, containerPort: 80 }
+          env:
+            - { name: SPINDLE_API_UPSTREAM, value: "spindle-api:8080" }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: spindle-console
+  namespace: spindle
+  labels: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: console }
+spec:
+  selector: { app.kubernetes.io/name: spindle, app.kubernetes.io/component: console }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: spindle
+  namespace: spindle
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: spindle.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: spindle-console
+                port:
+                  name: http

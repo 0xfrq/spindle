@@ -1,0 +1,36 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "spindle.fullname" . }}-config
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+data:
+  {{- range $key, $value := .Values.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "spindle.fullname" . }}-secrets
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  {{- range $key, $value := .Values.secrets }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+{{- if not .Values.tls.existingSecret }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "spindle.fullname" . }}-tls
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  server.crt: {{ .Values.tls.crt | quote }}
+  server.key: {{ .Values.tls.key | quote }}
+  ca.crt: {{ .Values.tls.ca | quote }}
+{{- end }}

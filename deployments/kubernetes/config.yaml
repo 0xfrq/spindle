@@ -1,0 +1,50 @@
+# Non-secret configuration shared by every Spindle process.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: spindle-config
+  namespace: spindle
+data:
+  SPINDLE_ENV: "production"
+  SPINDLE_LOG_LEVEL: "info"
+  SPINDLE_LOG_FORMAT: "json"
+  SPINDLE_NATS_URL: "nats://nats:4222"
+  SPINDLE_REDIS_URL: "redis://redis:6379/0"
+  SPINDLE_STORAGE_BACKEND: "s3"
+  SPINDLE_S3_ENDPOINT: "http://minio:9000"
+  SPINDLE_S3_REGION: "us-east-1"
+  SPINDLE_S3_BUCKET: "spindle"
+  SPINDLE_S3_FORCE_PATH_STYLE: "true"
+  SPINDLE_COOKIE_SECURE: "true"
+  SPINDLE_GRPC_INSECURE: "false"
+  SPINDLE_CORS_ALLOWED_ORIGINS: ""
+---
+# EXAMPLE SECRETS ONLY. Replace every value before applying. Never commit real
+# credentials. The TLS secret is expected to contain server.crt, server.key and
+# ca.crt (the certificate workers trust to verify the API).
+apiVersion: v1
+kind: Secret
+metadata:
+  name: spindle-secrets
+  namespace: spindle
+type: Opaque
+stringData:
+  SPINDLE_DATABASE_URL: "postgres://spindle:REPLACE_ME@postgres:5432/spindle?sslmode=require"
+  SPINDLE_JWT_SECRET: "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS"
+  SPINDLE_WORKER_TOKEN: "REPLACE_WITH_A_LONG_RANDOM_WORKER_TOKEN"
+  SPINDLE_S3_ACCESS_KEY: "REPLACE_ME"
+  SPINDLE_S3_SECRET_KEY: "REPLACE_ME"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: spindle-tls
+  namespace: spindle
+type: Opaque
+stringData:
+  # Generate with:
+  #   openssl req -x509 -nodes -newkey rsa:2048 -days 825 -keyout server.key -out server.crt   #     -subj "/CN=spindle-api" -addext "subjectAltName=DNS:spindle-api,DNS:spindle-api.spindle.svc"
+  #   cp server.crt ca.crt
+  server.crt: "REPLACE_WITH_PEM_CERTIFICATE"
+  server.key: "REPLACE_WITH_PEM_PRIVATE_KEY"
+  ca.crt: "REPLACE_WITH_PEM_CERTIFICATE"

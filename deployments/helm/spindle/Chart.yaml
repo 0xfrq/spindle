@@ -1,0 +1,10 @@
+apiVersion: v2
+name: spindle
+description: Spindle — self-hosted distributed workflow orchestration engine
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - workflow
+  - orchestration
+  - durable-execution

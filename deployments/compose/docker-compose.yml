@@ -1,0 +1,212 @@
+name: spindle
+
+# Local and single-host evaluation stack. It runs with SPINDLE_ENV=development
+# and plaintext gRPC between the API and workers. For production, run with
+# SPINDLE_ENV=production, real secrets, TLS certificates for gRPC
+# (SPINDLE_GRPC_TLS_*), SPINDLE_COOKIE_SECURE=true and SPINDLE_GRPC_INSECURE=false.
+# NOTE: this file could not be executed in the development environment where
+# Docker was unavailable; see docs/IMPLEMENTATION_STATUS.md.
+
+x-spindle-env: &spindle-env
+  SPINDLE_ENV: development
+  SPINDLE_LOG_FORMAT: json
+  SPINDLE_DATABASE_URL: postgres://spindle:${POSTGRES_PASSWORD:-spindle}@postgres:5432/spindle?sslmode=disable
+  SPINDLE_NATS_URL: nats://nats:4222
+  SPINDLE_REDIS_URL: redis://redis:6379/0
+  SPINDLE_STORAGE_BACKEND: s3
+  SPINDLE_S3_ENDPOINT: http://minio:9000
+  SPINDLE_S3_REGION: us-east-1
+  SPINDLE_S3_BUCKET: spindle
+  SPINDLE_S3_ACCESS_KEY: ${MINIO_ROOT_USER:-spindle}
+  SPINDLE_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-spindle-secret}
+  SPINDLE_S3_FORCE_PATH_STYLE: "true"
+  SPINDLE_JWT_SECRET: ${SPINDLE_JWT_SECRET:-development-jwt-secret-change-me-0123456789}
+  SPINDLE_WORKER_TOKEN: ${SPINDLE_WORKER_TOKEN:-development-worker-token-change-me}
+  SPINDLE_COOKIE_SECURE: "false"
+  SPINDLE_GRPC_INSECURE: "true"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: spindle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spindle}
+      POSTGRES_DB: spindle
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spindle -d spindle"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  nats:
+    image: nats:2.10-alpine
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes:
+      - natsdata:/data
+    ports:
+      - "8222:8222"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8222/healthz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-spindle}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-spindle-secret}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-spindle}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-spindle-secret}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" && mc mb --ignore-existing local/spindle'
+    restart: "no"
+
+  api:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.backend
+    command: ["/usr/local/bin/spindle-api"]
+    environment:
+      <<: *spindle-env
+      SPINDLE_HTTP_ADDR: ":8080"
+      SPINDLE_GRPC_ADDR: ":9090"
+    ports:
+      - "${SPINDLE_HTTP_PORT:-8080}:8080"
+      - "${SPINDLE_GRPC_PORT:-9090}:9090"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  scheduler:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.backend
+    command: ["/usr/local/bin/spindle-scheduler"]
+    environment:
+      <<: *spindle-env
+      SPINDLE_SCHEDULER_HTTP_ADDR: ":8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.backend
+    command: ["/usr/local/bin/spindle-worker"]
+    environment:
+      <<: *spindle-env
+      SPINDLE_WORKER_GRPC_ADDR: api:9090
+      SPINDLE_WORKER_HTTP_ADDR: ":8083"
+      SPINDLE_WORKER_NAME: compose-worker
+      SPINDLE_WORKER_CONCURRENCY: "4"
+      SPINDLE_DEMO_HANDLERS: "true"
+    depends_on:
+      api:
+        condition: service_started
+      minio-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  console:
+    build:
+      context: ../..
+      dockerfile: deployments/docker/Dockerfile.console
+    environment:
+      SPINDLE_API_UPSTREAM: api:8080
+    ports:
+      - "${SPINDLE_CONSOLE_PORT:-8088}:80"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "${SPINDLE_PROMETHEUS_PORT:-9095}:9090"
+    depends_on:
+      api:
+        condition: service_started
+      scheduler:
+        condition: service_started
+      worker:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-spindle}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ../../deployments/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../deployments/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "${SPINDLE_GRAFANA_PORT:-3001}:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  natsdata:
+  miniodata:
+  promdata:
+  grafanadata:

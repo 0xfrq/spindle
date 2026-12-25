@@ -1,0 +1,78 @@
+# Default values for the Spindle chart. The chart deploys the Spindle control
+# plane (API, scheduler, workers, console) and expects PostgreSQL, NATS
+# JetStream, Redis and an S3-compatible store to exist (set the URLs below).
+# NOTE: the chart has not been rendered or installed with a live Helm/k8s
+# cluster in the development environment; see docs/IMPLEMENTATION_STATUS.md.
+
+image:
+  repository: spindle
+  tag: latest
+  pullPolicy: IfNotPresent
+
+consoleImage:
+  repository: spindle-console
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas:
+  api: 2
+  scheduler: 2
+  worker: 2
+  console: 2
+
+worker:
+  name: ""
+  concurrency: 4
+  demoHandlers: true
+  drainTimeout: 30s
+
+# Non-secret environment variables shared by API, scheduler and worker.
+env:
+  SPINDLE_ENV: production
+  SPINDLE_LOG_LEVEL: info
+  SPINDLE_LOG_FORMAT: json
+  SPINDLE_NATS_URL: nats://nats:4222
+  SPINDLE_REDIS_URL: redis://redis:6379/0
+  SPINDLE_STORAGE_BACKEND: s3
+  SPINDLE_S3_ENDPOINT: http://minio:9000
+  SPINDLE_S3_REGION: us-east-1
+  SPINDLE_S3_BUCKET: spindle
+  SPINDLE_S3_FORCE_PATH_STYLE: "true"
+  SPINDLE_COOKIE_SECURE: "true"
+  SPINDLE_GRPC_INSECURE: "false"
+
+# Secret environment variables. Replace every REPLACE_ME before installing.
+secrets:
+  SPINDLE_DATABASE_URL: postgres://spindle:REPLACE_ME@postgres:5432/spindle?sslmode=require
+  SPINDLE_JWT_SECRET: REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS
+  SPINDLE_WORKER_TOKEN: REPLACE_WITH_A_LONG_RANDOM_WORKER_TOKEN
+  SPINDLE_S3_ACCESS_KEY: REPLACE_ME
+  SPINDLE_S3_SECRET_KEY: REPLACE_ME
+
+# Name of an existing TLS secret with server.crt, server.key and ca.crt. When
+# empty the chart creates one from tls.crt/tls.key/tls.ca (PEM strings).
+tls:
+  existingSecret: ""
+  crt: ""
+  key: ""
+  ca: ""
+
+ingress:
+  enabled: false
+  className: nginx
+  host: spindle.example.com
+  annotations: {}
+
+resources:
+  api:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { cpu: "1", memory: 512Mi }
+  scheduler:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { cpu: "1", memory: 256Mi }
+  worker:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { cpu: "1", memory: 256Mi }
+  console:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }

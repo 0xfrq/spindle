@@ -1,0 +1,14 @@
+Spindle has been installed as release {{ .Release.Name }}.
+
+1. Replace the placeholder values in the spindle-secrets Secret (database URL,
+   JWT secret, worker token, S3 credentials) and provide a real TLS secret for
+   gRPC (server.crt, server.key, ca.crt) via tls.existingSecret.
+2. Ensure PostgreSQL, NATS JetStream, Redis and S3-compatible storage exist at
+   the configured addresses.
+3. Port-forward the console to reach the UI:
+     kubectl port-forward svc/{{ include "spindle.fullname" . }}-console 8088:80
+{{- if not .Values.ingress.enabled }}
+   or enable the Ingress with ingress.enabled=true and set ingress.host.
+{{- end }}
+4. The chart ships demo task handlers in the worker (SPINDLE_DEMO_HANDLERS=true
+   by default). Build a custom worker image with your own handlers for real use.

@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: spindle-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8080"]
+  - job_name: spindle-scheduler
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["scheduler:8082"]
+  - job_name: spindle-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["worker:8083"]
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

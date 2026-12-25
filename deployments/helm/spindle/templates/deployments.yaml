@@ -1,0 +1,179 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "spindle.fullname" . }}-api
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.replicas.api }}
+  selector:
+    matchLabels:
+      {{- include "spindle.selectorLabels" (dict "component" "api" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "spindle.selectorLabels" (dict "component" "api" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/spindle-api"]
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: grpc, containerPort: 9090 }
+          envFrom:
+            - configMapRef: { name: {{ include "spindle.fullname" . }}-config }
+            - secretRef: { name: {{ include "spindle.fullname" . }}-secrets }
+          env:
+            - { name: SPINDLE_HTTP_ADDR, value: ":8080" }
+            - { name: SPINDLE_GRPC_ADDR, value: ":9090" }
+            - { name: SPINDLE_GRPC_TLS_CERT_FILE, value: "/etc/spindle/tls/server.crt" }
+            - { name: SPINDLE_GRPC_TLS_KEY_FILE, value: "/etc/spindle/tls/server.key" }
+          volumeMounts:
+            - { name: tls, mountPath: /etc/spindle/tls, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 10
+          resources:
+            {{- toYaml .Values.resources.api | nindent 12 }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ include "spindle.tlsSecret" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "spindle.fullname" . }}-scheduler
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+    app.kubernetes.io/component: scheduler
+spec:
+  replicas: {{ .Values.replicas.scheduler }}
+  selector:
+    matchLabels:
+      {{- include "spindle.selectorLabels" (dict "component" "scheduler" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "spindle.selectorLabels" (dict "component" "scheduler" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8082"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: scheduler
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/spindle-scheduler"]
+          ports:
+            - { name: admin, containerPort: 8082 }
+          envFrom:
+            - configMapRef: { name: {{ include "spindle.fullname" . }}-config }
+            - secretRef: { name: {{ include "spindle.fullname" . }}-secrets }
+          env:
+            - { name: SPINDLE_SCHEDULER_HTTP_ADDR, value: ":8082" }
+          readinessProbe:
+            httpGet: { path: /readyz, port: admin }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: admin }
+            initialDelaySeconds: 10
+          resources:
+            {{- toYaml .Values.resources.scheduler | nindent 12 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "spindle.fullname" . }}-worker
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+    app.kubernetes.io/component: worker
+spec:
+  replicas: {{ .Values.replicas.worker }}
+  selector:
+    matchLabels:
+      {{- include "spindle.selectorLabels" (dict "component" "worker" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "spindle.selectorLabels" (dict "component" "worker" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 8 }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8083"
+        prometheus.io/path: "/metrics"
+    spec:
+      terminationGracePeriodSeconds: 45
+      containers:
+        - name: worker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/usr/local/bin/spindle-worker"]
+          ports:
+            - { name: admin, containerPort: 8083 }
+          envFrom:
+            - configMapRef: { name: {{ include "spindle.fullname" . }}-config }
+            - secretRef: { name: {{ include "spindle.fullname" . }}-secrets }
+          env:
+            - { name: SPINDLE_WORKER_GRPC_ADDR, value: "{{ include "spindle.fullname" . }}-api:9090" }
+            - { name: SPINDLE_WORKER_HTTP_ADDR, value: ":8083" }
+            - { name: SPINDLE_WORKER_NAME, valueFrom: { fieldRef: { fieldPath: metadata.name } } }
+            - { name: SPINDLE_WORKER_CONCURRENCY, value: {{ .Values.worker.concurrency | quote }} }
+            - { name: SPINDLE_DEMO_HANDLERS, value: {{ .Values.worker.demoHandlers | quote }} }
+            - { name: SPINDLE_WORKER_DRAIN_TIMEOUT, value: {{ .Values.worker.drainTimeout | quote }} }
+            - { name: SPINDLE_GRPC_TLS_CA_FILE, value: "/etc/spindle/tls/ca.crt" }
+          volumeMounts:
+            - { name: tls, mountPath: /etc/spindle/tls, readOnly: true }
+          readinessProbe:
+            httpGet: { path: /readyz, port: admin }
+            initialDelaySeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: admin }
+            initialDelaySeconds: 10
+          resources:
+            {{- toYaml .Values.resources.worker | nindent 12 }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ include "spindle.tlsSecret" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "spindle.fullname" . }}-console
+  labels:
+    {{- include "spindle.labels" . | nindent 4 }}
+    app.kubernetes.io/component: console
+spec:
+  replicas: {{ .Values.replicas.console }}
+  selector:
+    matchLabels:
+      {{- include "spindle.selectorLabels" (dict "component" "console" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "spindle.selectorLabels" (dict "component" "console" "Chart" .Chart "Release" .Release "Values" .Values) | nindent 8 }}
+    spec:
+      containers:
+        - name: console
+          image: "{{ .Values.consoleImage.repository }}:{{ .Values.consoleImage.tag }}"
+          imagePullPolicy: {{ .Values.consoleImage.pullPolicy }}
+          ports:
+            - { name: http, containerPort: 80 }
+          env:
+            - { name: SPINDLE_API_UPSTREAM, value: "{{ include "spindle.fullname" . }}-api:8080" }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 3
+          resources:
+            {{- toYaml .Values.resources.console | nindent 12 }}

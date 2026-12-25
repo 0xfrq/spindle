@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# Builds every Spindle Go binary in one stage. The go version tracks go.mod.
+ARG GO_VERSION=1.27
+FROM golang:${GO_VERSION}-alpine AS build
+WORKDIR /src
+RUN apk add --no-cache ca-certificates
+COPY go.mod go.sum ./
+RUN go mod download
+COPY cmd ./cmd
+COPY gen ./gen
+COPY internal ./internal
+COPY migrations ./migrations
+COPY pkg ./pkg
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/spindle-api /out/spindle-scheduler /out/spindle-worker /out/spindle /usr/local/bin/
+USER nonroot:nonroot
+EXPOSE 8080 9090
+ENTRYPOINT ["/usr/local/bin/spindle-api"]
