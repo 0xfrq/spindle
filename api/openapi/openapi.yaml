@@ -1,0 +1,1090 @@
+openapi: 3.1.0
+info:
+  title: Spindle Control Plane API
+  version: 0.1.0
+  description: |
+    HTTP API for Spindle, a self-hosted distributed workflow orchestration engine.
+
+    Authentication uses short-lived HS256 JWT access tokens (15 minutes by default)
+    either as `Authorization: Bearer <token>` or via the HttpOnly `spindle_at` cookie
+    used by the console. Refresh tokens are opaque, rotated on every use and stored
+    hashed in PostgreSQL; reuse of a rotated token revokes the whole token family.
+
+    Cookie-authenticated state-changing requests must also send `X-CSRF-Token` equal
+    to the `spindle_csrf` cookie (double-submit). Requests are scoped to the
+    organization embedded in the access token; resources of other organizations are
+    reported as 404. POST requests that create resources accept an optional
+    `Idempotency-Key` header and replay the stored response for 24 hours.
+
+    All errors use the envelope `{"error": {"code": "...", "message": "...", "issues": [...]}}`.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+tags:
+  - name: auth
+  - name: workflows
+  - name: runs
+  - name: workers
+  - name: schedules
+  - name: operations
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+paths:
+  /healthz:
+    get:
+      tags: [operations]
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /readyz:
+    get:
+      tags: [operations]
+      summary: Readiness probe (database and NATS connectivity)
+      security: []
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Not ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /metrics:
+    get:
+      tags: [operations]
+      summary: Prometheus metrics
+      security: []
+      responses:
+        "200":
+          description: Prometheus text exposition format
+          content:
+            text/plain:
+              schema: { type: string }
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Register a user and personal organization
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                organization_name: { type: string, maxLength: 120 }
+      responses:
+        "201":
+          description: Registered; also sets session cookies
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+    parameters: []
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in with email and password
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                organization_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Session issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Rotate a refresh token and obtain a new access token
+      security: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200":
+          description: New session
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke the refresh token family and clear cookies
+      security: []
+      responses:
+        "204": { description: Logged out }
+  /api/v1/auth/me:
+    get:
+      tags: [auth]
+      summary: Current user, organization and memberships
+      responses:
+        "200":
+          description: Principal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user_id: { type: string, format: uuid }
+                  email: { type: string }
+                  role: { type: string, enum: [owner, admin, developer, viewer] }
+                  organization: { $ref: "#/components/schemas/Organization" }
+                  memberships:
+                    type: array
+                    items: { $ref: "#/components/schemas/Organization" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/auth/switch-org:
+    post:
+      tags: [auth]
+      summary: Issue a session scoped to another organization the user belongs to
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [organization_id]
+              properties:
+                organization_id: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Session for the new organization
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/organizations:
+    get:
+      tags: [auth]
+      summary: List organizations the user belongs to
+      responses:
+        "200":
+          description: Organizations
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Organization" }
+    post:
+      tags: [auth]
+      summary: Create an organization owned by the current user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 120 }
+      responses:
+        "201":
+          description: New session scoped to the created organization
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Session" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /api/v1/workflows:
+    get:
+      tags: [workflows]
+      summary: List workflows (keyset pagination)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Workflows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Workflow" }
+                  next_cursor: { type: string }
+    post:
+      tags: [workflows]
+      summary: Register a workflow (requires developer role)
+      description: |
+        Accepts raw YAML/JSON (`Content-Type: application/yaml`) or a JSON envelope
+        `{"definition": "<yaml>"}` or `{"definition": {...}}`. The definition is
+        validated and normalized before being stored as an immutable version.
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema: { type: string }
+          application/json:
+            schema:
+              type: object
+              properties:
+                definition: {}
+      responses:
+        "201":
+          description: Workflow and version created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workflow: { $ref: "#/components/schemas/Workflow" }
+                  version: { $ref: "#/components/schemas/WorkflowVersion" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /api/v1/workflows/{workflowID}:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowID"
+    get:
+      tags: [workflows]
+      summary: Get a workflow summary with run statistics
+      responses:
+        "200":
+          description: Workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/workflows/{workflowID}/versions:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowID"
+    get:
+      tags: [workflows]
+      summary: List immutable versions
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        version: { type: integer }
+                        checksum: { type: string }
+                        created_at: { type: string, format: date-time }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [workflows]
+      summary: Add a new immutable version (requires developer role)
+      requestBody:
+        required: true
+        content:
+          application/yaml:
+            schema: { type: string }
+          application/json:
+            schema:
+              type: object
+              properties:
+                definition: {}
+      responses:
+        "201":
+          description: Version created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { $ref: "#/components/schemas/WorkflowVersion" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /api/v1/workflows/{workflowID}/versions/{version}:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowID"
+      - name: version
+        in: path
+        required: true
+        schema: { type: string, examples: ["1", "latest"] }
+        description: Positive version number or the literal `latest`
+    get:
+      tags: [workflows]
+      summary: Get a workflow version definition
+      responses:
+        "200":
+          description: Version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/WorkflowVersion" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/workflows/{workflowID}/runs:
+    parameters:
+      - $ref: "#/components/parameters/WorkflowID"
+    post:
+      tags: [runs]
+      summary: Start a workflow run (requires developer role)
+      description: Supports the `Idempotency-Key` header. The run is created PENDING; the scheduler promotes and dispatches it.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateRunRequest" }
+      responses:
+        "201":
+          description: Run created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /api/v1/runs:
+    get:
+      tags: [runs]
+      summary: List workflow runs (newest first)
+      parameters:
+        - { name: workflow_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [PENDING, RUNNING, COMPLETED, FAILED, CANCELLING, CANCELLED, TIMED_OUT] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Runs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/WorkflowRun" }
+                  next_cursor: { type: string }
+    post:
+      tags: [runs]
+      summary: Start a run by workflow ID or name (requires developer role)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CreateRunRequest"
+                - type: object
+                  properties:
+                    workflow_id: { type: string, format: uuid }
+                    workflow_name: { type: string }
+      responses:
+        "201":
+          description: Run created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /api/v1/runs/{runID}:
+    parameters:
+      - $ref: "#/components/parameters/RunID"
+    get:
+      tags: [runs]
+      summary: Get a run with tasks, attempts and run output
+      responses:
+        "200":
+          description: Run detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runs/{runID}/events:
+    parameters:
+      - $ref: "#/components/parameters/RunID"
+    get:
+      tags: [runs]
+      summary: Durable execution events after a cursor ID
+      parameters:
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
+      responses:
+        "200":
+          description: Events
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Event" }
+                  next_after: { type: integer, format: int64 }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runs/{runID}/logs:
+    parameters:
+      - $ref: "#/components/parameters/RunID"
+    get:
+      tags: [runs]
+      summary: Captured structured logs grouped by task attempt
+      responses:
+        "200":
+          description: Logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/TaskLogs" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runs/{runID}/stream:
+    parameters:
+      - $ref: "#/components/parameters/RunID"
+    get:
+      tags: [runs]
+      summary: Server-Sent Events stream of run execution events
+      description: |
+        Streams durable execution events as `text/event-stream`. Each event has an
+        `id:` (event ID, usable as `Last-Event-ID` or `?after=`) and a JSON `data:`
+        line `{"id","type","workflow_run_id","task_run_id","attempt_id","payload","occurred_at"}`.
+        When the run reaches a terminal state and all events are flushed, a final
+        message `{"type":"stream.end","status":"COMPLETED"}` is sent and the server
+        closes the stream. Works with cookie auth (EventSource) or bearer tokens.
+      parameters:
+        - { name: after, in: query, schema: { type: integer, format: int64, default: 0 } }
+      responses:
+        "200":
+          description: Event stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runs/{runID}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/RunID"
+    post:
+      tags: [runs]
+      summary: Request cooperative cancellation (requires developer role)
+      responses:
+        "200":
+          description: Run is now CANCELLING or CANCELLED
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Run is already terminal (code `run_not_cancellable`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/runs/{runID}/retry:
+    parameters:
+      - $ref: "#/components/parameters/RunID"
+    post:
+      tags: [runs]
+      summary: Retry a FAILED or TIMED_OUT run (requires developer role)
+      responses:
+        "200":
+          description: Run restarted; completed tasks are preserved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDetail" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Run is not in a retryable terminal state (code `run_not_retryable`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/workers:
+    get:
+      tags: [workers]
+      summary: List registered workers with liveness and active task counts
+      responses:
+        "200":
+          description: Workers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Worker" }
+  /api/v1/workers/{workerID}:
+    parameters:
+      - name: workerID
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [workers]
+      summary: Get a worker
+      responses:
+        "200":
+          description: Worker
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Worker" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/workers/{workerID}/attempts:
+    parameters:
+      - name: workerID
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [workers]
+      summary: Recent attempts executed by a worker
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Attempts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/WorkerAttempt" }
+  /api/v1/schedules:
+    get:
+      tags: [schedules]
+      summary: List cron schedules
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        "200":
+          description: Schedules
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Schedule" }
+    post:
+      tags: [schedules]
+      summary: Create a schedule pinned to a workflow version (requires developer role)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateScheduleRequest" }
+      responses:
+        "201":
+          description: Schedule created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Validation" }
+  /api/v1/schedules/{scheduleID}:
+    parameters:
+      - name: scheduleID
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [schedules]
+      summary: Get a schedule
+      responses:
+        "200":
+          description: Schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [schedules]
+      summary: Update a schedule (requires developer role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                cron: { type: string }
+                timezone: { type: string }
+                input: {}
+                enabled: { type: boolean }
+      responses:
+        "200":
+          description: Updated schedule
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Schedule" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Validation" }
+    delete:
+      tags: [schedules]
+      summary: Delete a schedule (requires developer role)
+      responses:
+        "204": { description: Deleted }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/overview:
+    get:
+      tags: [operations]
+      summary: Organization dashboard summary computed from PostgreSQL
+      responses:
+        "200":
+          description: Overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Overview" }
+  /api/v1/metrics/overview:
+    get:
+      tags: [operations]
+      summary: Hourly operational metrics, latency percentiles and worker utilization
+      parameters:
+        - { name: window_hours, in: query, schema: { type: integer, minimum: 1, maximum: 168, default: 24 } }
+      responses:
+        "200":
+          description: Metrics overview
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MetricsOverview" }
+  /api/v1/audit-logs:
+    get:
+      tags: [operations]
+      summary: Recent audit log entries (requires admin or owner role)
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        "200":
+          description: Audit logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/AuditLog" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: spindle_at
+  parameters:
+    WorkflowID:
+      name: workflowID
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RunID:
+      name: runID
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      schema: { type: string, maxLength: 255 }
+      description: Replays the stored response for 24 hours; reusing a key with a different body returns 409 `idempotency_conflict`.
+  responses:
+    NotFound:
+      description: Resource not found in the caller's organization
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: Missing, invalid or expired credentials
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Insufficient role or CSRF failure
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Conflict (duplicate name/version, idempotency, invalid state transition)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Validation:
+      description: Validation failed; `issues` lists field-level problems
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Rate limit exceeded; see Retry-After
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            issues:
+              type: array
+              items:
+                type: object
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+    Health:
+      type: object
+      properties:
+        status: { type: string }
+        service: { type: string }
+        version: { type: string }
+        checks:
+          type: object
+          additionalProperties: { type: string }
+    Organization:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        max_concurrent_tasks: { type: integer }
+        role: { type: string }
+        created_at: { type: string, format: date-time }
+    Session:
+      type: object
+      properties:
+        user:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string }
+            created_at: { type: string, format: date-time }
+        organization: { $ref: "#/components/schemas/Organization" }
+        access_token: { type: string }
+        token_type: { type: string, examples: ["Bearer"] }
+        expires_at: { type: string, format: date-time }
+        refresh_token: { type: string }
+        refresh_expires_at: { type: string, format: date-time }
+    Workflow:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        latest_version: { type: integer }
+        latest_version_id: { type: string, format: uuid }
+        version_count: { type: integer }
+        total_runs: { type: integer, format: int64 }
+        completed_runs: { type: integer, format: int64 }
+        failed_runs: { type: integer, format: int64 }
+        last_run_at: { type: string, format: date-time, nullable: true }
+        last_run_status: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    WorkflowVersion:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        workflow_id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        workflow_name: { type: string }
+        version: { type: integer }
+        definition:
+          type: object
+          description: Canonical normalized definition (parameters, tasks, retries, timeouts, concurrency)
+        checksum: { type: string }
+        created_at: { type: string, format: date-time }
+    CreateRunRequest:
+      type: object
+      properties:
+        version: { type: integer, description: "0 or omitted selects the latest version" }
+        input: { description: JSON object matching the workflow parameters }
+        correlation_id: { type: string, format: uuid }
+    WorkflowRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        workflow_id: { type: string, format: uuid }
+        workflow_version_id: { type: string, format: uuid }
+        workflow_name: { type: string }
+        workflow_version: { type: integer }
+        status: { type: string, enum: [PENDING, RUNNING, COMPLETED, FAILED, CANCELLING, CANCELLED, TIMED_OUT] }
+        input: {}
+        input_ref: { type: object, nullable: true }
+        output: {}
+        output_ref: { type: object, nullable: true }
+        error: {}
+        cancel_reason: { type: string, nullable: true, enum: [user, timeout, null] }
+        cancel_requested_at: { type: string, format: date-time, nullable: true }
+        deadline_at: { type: string, format: date-time, nullable: true }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        schedule_id: { type: string, format: uuid, nullable: true }
+        correlation_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    Attempt:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        task_run_id: { type: string, format: uuid }
+        attempt_number: { type: integer }
+        task_type: { type: string }
+        worker_id: { type: string, format: uuid, nullable: true }
+        status: { type: string, enum: [CREATED, LEASED, RUNNING, SUCCEEDED, FAILED, TIMED_OUT, LEASE_EXPIRED, CANCELLED] }
+        lease_expires_at: { type: string, format: date-time }
+        deadline_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        heartbeat_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        cancel_requested_at: { type: string, format: date-time, nullable: true }
+        error: {}
+        output: {}
+        output_ref: { type: object, nullable: true }
+        progress: {}
+        log_count: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TaskRun:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        workflow_run_id: { type: string, format: uuid }
+        task_key: { type: string }
+        task_type: { type: string }
+        queue: { type: string }
+        status: { type: string, enum: [BLOCKED, READY, SCHEDULED, RUNNING, RETRY_WAIT, COMPLETED, FAILED, CANCELLED, TIMED_OUT, SKIPPED] }
+        depends_on: { type: array, items: { type: string } }
+        dependency_count: { type: integer }
+        remaining_dependencies: { type: integer }
+        attempt_count: { type: integer }
+        max_attempts: { type: integer }
+        current_attempt_id: { type: string, format: uuid, nullable: true }
+        next_run_at: { type: string, format: date-time }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        output: {}
+        output_ref: { type: object, nullable: true }
+        error: {}
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TaskDetail:
+      allOf:
+        - $ref: "#/components/schemas/TaskRun"
+        - type: object
+          properties:
+            definition: { type: object }
+            attempts:
+              type: array
+              items: { $ref: "#/components/schemas/Attempt" }
+    RunDetail:
+      type: object
+      properties:
+        run: { $ref: "#/components/schemas/WorkflowRun" }
+        workflow:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            version: { type: integer }
+            description: { type: string }
+            timeout: { type: string }
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/TaskDetail" }
+        summary:
+          type: object
+          properties:
+            total_tasks: { type: integer }
+            completed_tasks: { type: integer }
+            failed_tasks: { type: integer }
+            active_tasks: { type: integer }
+            blocked_tasks: { type: integer }
+        definition: { type: object }
+    Event:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        workflow_run_id: { type: string, format: uuid }
+        task_run_id: { type: string, format: uuid, nullable: true }
+        attempt_id: { type: string, format: uuid, nullable: true }
+        type: { type: string }
+        payload: {}
+        occurred_at: { type: string, format: date-time }
+    TaskLogs:
+      type: object
+      properties:
+        task_run_id: { type: string, format: uuid }
+        task_key: { type: string }
+        attempt_id: { type: string, format: uuid }
+        attempt_number: { type: integer }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              ts: { type: string, format: date-time }
+              level: { type: string }
+              message: { type: string }
+    Worker:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        hostname: { type: string }
+        version: { type: string }
+        supported_task_types: { type: array, items: { type: string } }
+        max_concurrency: { type: integer }
+        status: { type: string, enum: [ONLINE, DRAINING, OFFLINE, STALE] }
+        stale: { type: boolean }
+        active_tasks: { type: integer }
+        last_heartbeat_at: { type: string, format: date-time }
+        metadata: {}
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    WorkerAttempt:
+      type: object
+      properties:
+        attempt_id: { type: string, format: uuid }
+        workflow_run_id: { type: string, format: uuid }
+        workflow_name: { type: string }
+        task_run_id: { type: string, format: uuid }
+        task_key: { type: string }
+        task_type: { type: string }
+        attempt_number: { type: integer }
+        status: { type: string }
+        started_at: { type: string, format: date-time, nullable: true }
+        completed_at: { type: string, format: date-time, nullable: true }
+        error: {}
+    Schedule:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        organization_id: { type: string, format: uuid }
+        workflow_id: { type: string, format: uuid }
+        workflow_version_id: { type: string, format: uuid }
+        workflow_name: { type: string }
+        workflow_version: { type: integer }
+        name: { type: string }
+        cron: { type: string }
+        timezone: { type: string }
+        input: {}
+        enabled: { type: boolean }
+        next_run_at: { type: string, format: date-time }
+        last_run_at: { type: string, format: date-time, nullable: true }
+        last_workflow_run_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    CreateScheduleRequest:
+      type: object
+      required: [cron]
+      properties:
+        workflow_id: { type: string, format: uuid }
+        workflow_name: { type: string }
+        version: { type: integer }
+        name: { type: string }
+        cron: { type: string, examples: ["*/5 * * * *"] }
+        timezone: { type: string, default: UTC }
+        input: {}
+        enabled: { type: boolean, default: true }
+    Overview:
+      type: object
+      properties:
+        workflows_total: { type: integer }
+        workflows_created_24h: { type: integer }
+        active_runs: { type: integer }
+        runs_24h: { type: integer }
+        completed_runs_24h: { type: integer }
+        failed_runs_24h: { type: integer }
+        success_rate_24h: { type: number, nullable: true }
+        workers: { type: object }
+        queue: { type: object }
+        schedules_enabled: { type: integer }
+        recent_runs:
+          type: array
+          items: { $ref: "#/components/schemas/WorkflowRun" }
+    MetricsOverview:
+      type: object
+      properties:
+        window_hours: { type: integer }
+        buckets:
+          type: array
+          items:
+            type: object
+            properties:
+              bucket: { type: string, format: date-time }
+              runs_started: { type: integer }
+              runs_completed: { type: integer }
+              runs_failed: { type: integer }
+              tasks_completed: { type: integer }
+              tasks_failed: { type: integer }
+              tasks_timed_out: { type: integer }
+              retries: { type: integer }
+        latency:
+          type: object
+          properties:
+            p50_ms: { type: number, nullable: true }
+            p95_ms: { type: number, nullable: true }
+            p99_ms: { type: number, nullable: true }
+            sample: { type: integer }
+        worker_utilization: { type: number, nullable: true }
+        worker_capacity: { type: integer }
+        active_attempts: { type: integer }
+        retry_rate: { type: number, nullable: true }
+    AuditLog:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        organization_id: { type: string, format: uuid }
+        actor_id: { type: string, format: uuid, nullable: true }
+        action: { type: string }
+        resource_type: { type: string }
+        resource_id: { type: string }
+        metadata: {}
+        ip: { type: string }
+        created_at: { type: string, format: date-time }
